@@ -49,7 +49,13 @@ final class JarIntegrityTest {
             "dev/urinth/recordable/audio/AAudioOutput.class",
             "dev/urinth/recordable/audio/OpenAlBridge.class",
             "dev/urinth/recordable/nat/AAudioLib.class",
-            "dev/urinth/recordable/nat/NdkAudioEncoder.class"};
+            "dev/urinth/recordable/nat/NdkAudioEncoder.class",
+            // the replay buffer and the clips
+            "dev/urinth/recordable/Replay.class",
+            "dev/urinth/recordable/ReplayEvents.class",
+            "dev/urinth/recordable/replay/ReplayRing.class",
+            "dev/urinth/recordable/replay/ClipWriter.class",
+            "dev/urinth/recordable/mux/AudioSink.class"};
 
     private static byte[] read(ZipFile zip, String name) throws IOException {
         ZipEntry e = zip.getEntry(name);
@@ -120,7 +126,7 @@ final class JarIntegrityTest {
 
             String lang = new String(read(zip, "assets/recordable_lite/lang/en_us.json"), StandardCharsets.UTF_8);
             for (String key : new String[]{"key.categories.recordable_lite", "key.recordable_lite.toggle", "key.recordable_lite.pause",
-                    "key.recordable_lite.settings"}) {
+                    "key.recordable_lite.settings", "key.recordable_lite.clip"}) {
                 assertTrue(lang.contains("\"" + key + "\""), "the key text for " + key);
             }
 

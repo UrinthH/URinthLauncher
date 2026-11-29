@@ -9,6 +9,7 @@ import dev.urinth.recordable.enc.MjpegOut;
 import dev.urinth.recordable.enc.VideoOut;
 import dev.urinth.recordable.gl.GpuCapture;
 import dev.urinth.recordable.nat.Native;
+import dev.urinth.recordable.replay.ReplayRing;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,6 +30,9 @@ import java.util.function.Consumer;
  * the picture is started on the graphics chip and where finished pictures are collected, which together take a fraction of a
  * millisecond. The encoder thread takes the collected pictures, gives them to the video encoder and writes the file. The render thread
  * never waits for the encoder: when the encoder is behind, pictures are skipped, and the {@link Governor} lowers the capture rate.
+ *
+ * <p>A session either writes a file, or (the replay buffer) only keeps the last seconds in memory; a file session can feed the replay
+ * buffer too, so clips can be saved while recording.
  */
 public final class RecorderSession {
     private static final Logger LOG = LoggerFactory.getLogger("Record-able Lite");
@@ -67,6 +71,7 @@ public final class RecorderSession {
     private final Report report;
     private final Thread worker;
     private final AudioTap audioTap;
+    private final boolean replayOnly;
     private final AtomicLong encoderDrops = new AtomicLong();
 
     private volatile State state = State.RECORDING;
@@ -91,8 +96,10 @@ public final class RecorderSession {
     private long lastRateNoticeNs;
 
     private RecorderSession(Consumer<String> say, Governor governor, GpuCapture capture, FramePool pool, VideoOut out, Path file,
-                            String summary, long minFreeBytes, long maxFileBytes, Path marker, Report report, AudioTap audioTap) {
+                            String summary, long minFreeBytes, long maxFileBytes, Path marker, Report report, AudioTap audioTap,
+                            boolean replayOnly) {
         this.say = say;
+        this.replayOnly = replayOnly;
         this.governor = governor;
         this.capture = capture;
         this.pool = pool;
@@ -138,24 +145,47 @@ public final class RecorderSession {
      * @return the running session, or null if recording is not possible (the player was told why)
      */
     public static RecorderSession start(Settings s, Path gameDir, int srcW, int srcH, Consumer<String> say) {
-        Report report = new Report(Report.fileFor(gameDir));
+        return begin(s, gameDir, srcW, srcH, say, null, false);
+    }
+
+    /** Like {@link #start(Settings, Path, int, int, Consumer)}; the picture and sound also go into the replay buffer. */
+    public static RecorderSession start(Settings s, Path gameDir, int srcW, int srcH, Consumer<String> say, ReplayRing ring) {
+        return begin(s, gameDir, srcW, srcH, say, ring, false);
+    }
+
+    /**
+     * Starts the replay buffer: captures and encodes like a recording, but keeps only the last seconds in memory and writes no file.
+     * Needs the phone's video encoder (there is no backup format for it).
+     */
+    public static RecorderSession startReplay(Settings s, Path gameDir, int srcW, int srcH, Consumer<String> say, ReplayRing ring) {
+        return begin(s, gameDir, srcW, srcH, say, ring, true);
+    }
+
+    private static RecorderSession begin(Settings s, Path gameDir, int srcW, int srcH, Consumer<String> say, ReplayRing ring,
+                                         boolean replayOnly) {
+        Report report = new Report(replayOnly ? Report.replayFileFor(gameDir) : Report.fileFor(gameDir));
         report.addAll(Report.environment(gameDir));
         report.add("settings: " + s.toJson().replaceAll("\\s+", " ").trim());
         report.add("game picture: " + srcW + "x" + srcH);
+        if (replayOnly) {
+            report.add("this is the replay buffer (it keeps the last seconds in memory and writes no file)");
+        }
         List<String> notes = new ArrayList<>();
-        Path dir = OutputFolder.choose(s.saveToGallery, gameDir, OutputFolder.galleryCandidates(), notes);
-        if (dir == null) {
+        Path dir = replayOnly ? null : OutputFolder.choose(s.saveToGallery, gameDir, OutputFolder.galleryCandidates(), notes);
+        if (!replayOnly && dir == null) {
             report.addAll(notes);
             report.add("result: no folder to save to");
             report.write();
             say.accept("Cannot create a folder for the recordings: " + String.join("; ", notes));
             return null;
         }
-        boolean shared = OutputFolder.isShared(dir);
-        long free = usableSpace(dir);
-        report.add("output folder: " + dir + (shared ? " (phone storage; the gallery and video editors see it)"
-                : " (the game's own folder; the gallery and video editors cannot see it)") + ", free " + (free >= 0 ? free / MB + " MB" : "unknown"));
-        if (free >= 0 && free < s.minFreeMb * MB) {
+        boolean shared = !replayOnly && OutputFolder.isShared(dir);
+        long free = replayOnly ? -1 : usableSpace(dir);
+        if (!replayOnly) {
+            report.add("output folder: " + dir + (shared ? " (phone storage; the gallery and video editors see it)"
+                    : " (the game's own folder; the gallery and video editors cannot see it)") + ", free " + (free >= 0 ? free / MB + " MB" : "unknown"));
+        }
+        if (!replayOnly && free >= 0 && free < s.minFreeMb * MB) {
             report.addAll(notes);
             report.add("result: not enough free storage");
             report.write();
@@ -175,13 +205,21 @@ public final class RecorderSession {
         String hardwareProblem = null;
         if (s.hardwareEncoder) {
             touch(marker);                                    // stays behind only if the native encoder start brings the game down
-            b = buildHardware(s, dir, stamp, srcW, srcH, gameDir, () -> delete(marker), notes);
+            b = buildHardware(s, dir, stamp, srcW, srcH, gameDir, () -> delete(marker), notes, ring, replayOnly);
             if (b == null) {
                 delete(marker);
                 hardwareProblem = notes.isEmpty() ? "no reason given" : notes.get(notes.size() - 1);
             }
         } else {
             hardwareProblem = "it is switched off in the settings (F9)";
+        }
+        if (b == null && replayOnly) {
+            report.addAll(notes);
+            report.add("result: the replay buffer cannot start (" + hardwareProblem + ")");
+            report.write();
+            say.accept("The replay buffer needs the phone's video encoder, which could not be used (" + shorten(hardwareProblem, 140)
+                    + "). See /recordable report.");
+            return null;
         }
         if (b == null) {
             b = buildBackup(s, dir, stamp, srcW, srcH, notes);
@@ -198,14 +236,14 @@ public final class RecorderSession {
             LOG.warn("Cannot record: {}", notes);
             return null;
         }
-        report.add("recording: " + b.file + " - " + b.text);
+        report.add((replayOnly ? "replay buffer: " : "recording: " + b.file + " - ") + b.text);
         if (b.audioNote != null) {
             report.add(b.audioNote);
         }
         FramePool pool = new FramePool(poolFrames(b.maxFps, b.capture.frameBytes()), b.capture.frameBytes());
         Governor governor = new Governor(b.maxFps);
         RecorderSession session = new RecorderSession(say, governor, b.capture, pool, b.out, b.file, b.text, s.minFreeMb * MB,
-                s.maxFileMb * MB, marker, report, b.tap);
+                s.maxFileMb * MB, marker, report, b.tap, replayOnly);
         if (b.tap != null) {
             b.tap.arm(session.startNs);                       // the sound's zero point is the picture's zero point
         }
@@ -214,6 +252,13 @@ public final class RecorderSession {
             LOG.info("{}", n);
         }
         session.worker.start();
+        if (replayOnly) {
+            LOG.info("Replay buffer started: {}", b.text);
+            if (b.warning != null) {
+                say.accept(b.warning);
+            }
+            return session;                                   // the caller announces the replay buffer
+        }
         LOG.info("Recording to {}: {}", b.file, b.text);
         say.accept("Recording started: " + b.brief + (b.tap != null ? ", with sound" : "") + ". Saving to " + dir
                 + (shared ? "" : " (not visible to the gallery)") + ". Press - to stop.");
@@ -228,13 +273,13 @@ public final class RecorderSession {
     }
 
     private static Built buildHardware(Settings s, Path dir, String stamp, int srcW, int srcH, Path gameDir, Runnable firstOutput,
-                                       List<String> notes) {
+                                       List<String> notes, ReplayRing ring, boolean replayOnly) {
         if (!Native.init(nativeFolders(gameDir))) {
             notes.add("the phone's video encoder cannot be reached: " + Native.status());
             return null;
         }
         notes.add("native calls: " + Native.status());
-        int ring = ringFor(s.fps());
+        int captureRing = ringFor(s.fps());
         long deadline = System.nanoTime() + HARDWARE_BUDGET_NS;
         boolean softwareOnly = false;
         for (int wanted : heightsFrom(s.height())) {
@@ -243,17 +288,17 @@ public final class RecorderSession {
                 break;
             }
             int[] size = GpuCapture.outputSize(srcW, srcH, wanted);
-            GpuCapture cap = new GpuCapture(size[0], size[1], GpuCapture.Mode.NV12, ring);
+            GpuCapture cap = new GpuCapture(size[0], size[1], GpuCapture.Mode.NV12, captureRing);
             cap.setSwapChroma(s.swapChroma);
             if (!cap.init()) {
                 notes.add("screen capture failed: " + cap.problem());
                 cap.close();
                 return null;                                  // the same graphics problem would hit every size
             }
-            Path file = dir.resolve(stamp + ".mp4");
+            Path file = replayOnly ? null : dir.resolve(stamp + ".mp4");
             try {
                 H264Out out = H264Out.open(file, size[0], size[1], s.fps(), s.kbps() * 1000, cap.mode() == GpuCapture.Mode.RGBA,
-                        s.swapChroma, firstOutput);
+                        s.swapChroma, firstOutput, ring, ring != null ? 1 : 0);
                 Built b = new Built();
                 attachSound(out, s, b);
                 b.capture = cap;
@@ -281,17 +326,19 @@ public final class RecorderSession {
                 }
             }
         }
-        if (softwareOnly) {
+        if (softwareOnly && replayOnly) {
+            notes.add("the replay buffer does not use a software encoder, because it runs all the time and would slow the game down");
+        } else if (softwareOnly) {
             // There is no hardware encoder. A software one works, but it takes processor time from the game, so keep it small.
             int[] size = GpuCapture.outputSize(srcW, srcH, Math.min(SOFTWARE_HEIGHT, s.height()));
             GpuCapture cap = new GpuCapture(size[0], size[1], GpuCapture.Mode.NV12, 3);
             cap.setSwapChroma(s.swapChroma);
             if (cap.init()) {
-                Path file = dir.resolve(stamp + ".mp4");
+                Path file = replayOnly ? null : dir.resolve(stamp + ".mp4");
                 try {
                     int fps = Math.min(SOFTWARE_FPS, s.fps());
                     H264Out out = H264Out.openAllowingSoftware(file, size[0], size[1], fps, Math.min(s.kbps(), 2500) * 1000,
-                            cap.mode() == GpuCapture.Mode.RGBA, s.swapChroma, firstOutput);
+                            cap.mode() == GpuCapture.Mode.RGBA, s.swapChroma, firstOutput, ring, ring != null ? 1 : 0);
                     Built b = new Built();
                     attachSound(out, s, b);
                     b.capture = cap;
@@ -417,8 +464,19 @@ public final class RecorderSession {
         return state == State.DONE && finished;
     }
 
+    /** The file being written; null for the replay buffer. */
     public Path file() {
         return file;
+    }
+
+    /** True for the replay buffer (no file, only the last seconds in memory). */
+    public boolean isReplayOnly() {
+        return replayOnly;
+    }
+
+    /** Why the session stopped by itself, or empty. */
+    public String stopReason() {
+        return stopReason;
     }
 
     /** Capture rate right now, after the frame-rate protection had its say. */
@@ -444,7 +502,9 @@ public final class RecorderSession {
                 audioTap.pause();
             }
             state = State.PAUSED;
-            say.accept("Recording paused. Press = to continue.");
+            if (!replayOnly) {
+                say.accept("Recording paused. Press = to continue.");
+            }
         }
     }
 
@@ -460,7 +520,9 @@ public final class RecorderSession {
             sinceCapture = 0;
             everCaptured = false;
             state = State.RECORDING;
-            say.accept("Recording continues.");
+            if (!replayOnly) {
+                say.accept("Recording continues.");
+            }
         }
     }
 
@@ -654,7 +716,7 @@ public final class RecorderSession {
                 }
                 out.idle();
                 long now = System.nanoTime();
-                if (now - lastDisk > 2_000_000_000L) {
+                if (file != null && now - lastDisk > 2_000_000_000L) {
                     lastDisk = now;
                     long free = usableSpace(file.getParent());
                     if (free >= 0 && free < minFreeBytes) {
@@ -678,6 +740,18 @@ public final class RecorderSession {
     }
 
     private void finishReport(boolean ok, String error) {
+        if (file == null) {
+            String text = ok ? "the replay buffer was stopped" + (stopReason.isEmpty() ? "" : " because " + stopReason)
+                    : "the replay buffer failed: " + (error == null ? "unknown error" : error);
+            String sound = out.audioNote();
+            if (sound != null) {
+                report.add(sound);
+            }
+            report.add("result: " + text);
+            report.write();
+            LOG.info("Replay buffer: {}", text);
+            return;
+        }
         long size = 0;
         try {
             size = Files.size(file);

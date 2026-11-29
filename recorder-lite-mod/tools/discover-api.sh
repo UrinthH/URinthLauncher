@@ -125,5 +125,10 @@ echo "-- Entity / LivingEntity / ClientLevel / DeathScreen"; pj "$MC" net.minecr
 pj "$MC" net.minecraft.client.multiplayer.ClientLevel 'dimension\(\)|dimensionType'; pj "$MC" net.minecraft.world.level.Level 'dimension\(\)'; pj "$MC" net.minecraft.client.gui.screens.DeathScreen 'DeathScreen\('
 pj "$MC" net.minecraft.client.player.LocalPlayer 'isDeadOrDying|getName|getGameProfile|getScoreboardName|getHealth'
 pj "$MC" net.minecraft.resources.ResourceKey 'location\(\)'
+echo "-- Enemy (the marker of hostile mobs) / InteractionResult / the clip key / Minecraft.isPaused"
+javap -public -cp "$MC" net.minecraft.world.entity.monster.Enemy 2>&1 | head -5
+pj "$MC" net.minecraft.world.InteractionResult 'PASS|class|enum'
+pj "$MC" com.mojang.blaze3d.platform.InputConstants 'KEY_RBRACKET|KEY_LBRACKET'
+pj "$MC" net.minecraft.client.Minecraft 'isPaused'
 echo "-- Language: Util / Platform"; pj "$MC" net.minecraft.client.gui.components.toasts.ToastManager 2>&1 | head -30
 echo "::endgroup::"

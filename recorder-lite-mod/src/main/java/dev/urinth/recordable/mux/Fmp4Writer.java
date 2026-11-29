@@ -25,7 +25,7 @@ import java.util.List;
  *
  * <p>Not thread-safe: use it from one thread (the encoder's writer thread).
  */
-public final class Fmp4Writer implements Closeable {
+public final class Fmp4Writer implements Closeable, AudioSink {
     /** Ticks per second of the video track. */
     public static final int TIMESCALE = 90000;
     /** Samples in one AAC frame. */
@@ -127,6 +127,7 @@ public final class Fmp4Writer implements Closeable {
     // ---- sound setup ---------------------------------------------------------------------------------------------------------------
 
     /** Asks for a sound track. Has to be called before the first video fragment is written. */
+    @Override
     public void enableAudio(int sampleRate, int channels) {
         if (headerWritten || sampleRate <= 0 || channels <= 0) {
             return;
@@ -137,6 +138,7 @@ public final class Fmp4Writer implements Closeable {
     }
 
     /** Sets the AAC "AudioSpecificConfig" (two bytes for plain AAC-LC). Has to come before the first video fragment is written. */
+    @Override
     public void setAudioConfig(byte[] asc) {
         if (!headerWritten && asc != null && asc.length > 0) {
             audioConfig = asc.clone();
@@ -228,6 +230,7 @@ public final class Fmp4Writer implements Closeable {
      * @param ptsUs time of the frame's first sample on the same clock as the video, in microseconds
      * @return false if the frame was not used (no sound track, or it lies before the start of the picture)
      */
+    @Override
     public boolean writeAudio(byte[] data, int off, int len, long ptsUs) throws IOException {
         if (closed) {
             throw new IOException("writer is closed");

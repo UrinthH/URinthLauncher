@@ -1,5 +1,6 @@
 package dev.urinth.recordable.audio;
 
+import dev.urinth.recordable.mux.AudioSink;
 import dev.urinth.recordable.mux.Fmp4Writer;
 import dev.urinth.recordable.nat.NdkAudioEncoder;
 import dev.urinth.recordable.nat.NdkCodec;
@@ -16,7 +17,7 @@ public final class AudioRecorder {
     private static final long WAIT_US = 0;
 
     private final AudioTap tap;
-    private final Fmp4Writer mux;
+    private final AudioSink mux;
     private final NdkAudioEncoder enc;
     private final AudioTimeline timeline = new AudioTimeline();
     private final byte[] zeros = new byte[AudioTap.CHUNK_BYTES];
@@ -30,7 +31,7 @@ public final class AudioRecorder {
     private boolean anchored;
     private String failure;
 
-    private AudioRecorder(AudioTap tap, Fmp4Writer mux, NdkAudioEncoder enc) {
+    private AudioRecorder(AudioTap tap, AudioSink mux, NdkAudioEncoder enc) {
         this.tap = tap;
         this.mux = mux;
         this.enc = enc;
@@ -47,8 +48,8 @@ public final class AudioRecorder {
         };
     }
 
-    /** Opens the AAC encoder and adds a sound track to the writer. Throws if the phone has no usable AAC encoder. */
-    public static AudioRecorder open(AudioTap tap, Fmp4Writer mux) throws IOException {
+    /** Opens the AAC encoder and adds a sound track to the file writer and/or the replay buffer. Throws if the phone has no usable AAC encoder. */
+    public static AudioRecorder open(AudioTap tap, AudioSink mux) throws IOException {
         NdkAudioEncoder enc = NdkAudioEncoder.open(AudioTap.RATE, AudioTap.CHANNELS, BITRATE);
         mux.enableAudio(AudioTap.RATE, AudioTap.CHANNELS);
         mux.setAudioConfig(enc.defaultConfig());

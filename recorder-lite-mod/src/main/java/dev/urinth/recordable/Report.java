@@ -29,6 +29,11 @@ final class Report {
         return gameDir.resolve("logs").resolve("record-able-report.txt");
     }
 
+    /** Where the report of the replay buffer is kept (separate, so starting it never overwrites the report of a recording). */
+    static Path replayFileFor(Path gameDir) {
+        return gameDir.resolve("logs").resolve("record-able-replay-report.txt");
+    }
+
     /** The first line of every report, normally the mod's name and version. */
     static void setHeader(String text) {
         header = text == null || text.isBlank() ? "Record-able Lite" : text;

@@ -3,7 +3,7 @@
   "id": "recordable_lite",
   "version": "${version}",
   "name": "Record-able Lite",
-  "description": "Record your gameplay without losing FPS. The picture is shrunk and converted on the GPU and encoded by the phone's hardware video encoder, so the game thread does almost nothing. The game's sound is recorded too. Keys: - start/stop, = pause, F9 settings.",
+  "description": "Record your gameplay without losing FPS. The picture is shrunk and converted on the GPU and encoded by the phone's hardware video encoder, so the game thread does almost nothing. The game's sound is recorded too. An optional replay buffer keeps the last seconds and saves them as a clip (key ], pause-menu button, or automatically on a death, a new dimension, an advancement or a kill). Keys: - start/stop, = pause, ] save clip, F9 settings.",
   "authors": [
     "URinth"
   ],
