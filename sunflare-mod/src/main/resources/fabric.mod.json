@@ -9,7 +9,7 @@
 	"environment": "client",
 	"mixins": ["urinth_sunflare.mixins.json"],
 	"entrypoints": {
-		"client": ["dev.urinth.sunflare.SunFlareMod"]
+		"client": ["dev.urinth.sunflare.SunFlareMod", "dev.urinth.sunflare.CloudProbe"]
 	},
 	"depends": {
 		"fabricloader": ">=0.16.0",

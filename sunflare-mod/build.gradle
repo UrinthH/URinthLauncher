@@ -24,6 +24,17 @@ dependencies {
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 	// Sodium's option classes, to build the URinth page of the video settings. Compile time only: nothing of Sodium goes into this jar.
 	modCompileOnly "maven.modrinth:sodium:${project.sodium_version}"
+	// SCRATCH CHECK ONLY: Sodium (and the mods named in -Pextramods, "slug:version") in the dev game, to look at the clouds.
+	if (!project.hasProperty('nosodium')) {
+		modLocalRuntime "maven.modrinth:sodium:${project.sodium_version}"
+	}
+	if (project.hasProperty('extramods')) {
+		project.property('extramods').toString().split(',').each { coordinate ->
+			if (coordinate) {
+				modLocalRuntime "maven.modrinth:${coordinate}"
+			}
+		}
+	}
 
 	testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'

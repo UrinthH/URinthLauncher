@@ -1,21 +1,24 @@
 name: Clouds probe
 
-# Scratch run, can be deleted. Prints how the real game decides whether clouds are drawn (1.21.4 and 1.21.11).
+# Scratch run, can be deleted. Starts a test server and the real 1.21.4 client (headless, software GL) with the sun flare mod, joins at
+# render distance 2 and takes pictures of the sky with Fast and Fancy clouds, with and without Cloud Fix, three sets of mods:
+# vanilla (no Sodium), Sodium, and Sodium plus Sodium Extra (as on the player's phone).
 on:
   push:
     branches:
       - claude/clouds-probe
 
 jobs:
-  bytecode:
+  clouds:
     strategy:
       fail-fast: false
       matrix:
-        dir: [sunflare-mod, boost-mod-1.21.11]
+        set: [sodium, vanilla, extra]
     runs-on: ubuntu-22.04
+    timeout-minutes: 45
     defaults:
       run:
-        working-directory: ${{ matrix.dir }}
+        working-directory: sunflare-mod
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -23,26 +26,98 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Map the game
-        run: ./gradlew compileJava --no-daemon --stacktrace 2>&1 | tail -n 12
-      - name: Cloud code in the real game classes
+      - name: Packages for a headless client
         run: |
-          JAR=""
-          for j in $(find "$HOME/.gradle" "$GITHUB_WORKSPACE/${{ matrix.dir }}/.gradle" -name '*.jar' -path '*inecraft*' 2>/dev/null); do
-            if unzip -l "$j" 2>/dev/null | grep -q 'net/minecraft/client/Options.class'; then JAR="$j"; break; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends xvfb libgl1 libgl1-mesa-dri libglx-mesa0 libglu1-mesa libegl1 libxrandr2 libxinerama1 libxcursor1 libxi6 libxxf86vm1 libxrender1 libxext6 libx11-6 mesa-utils x11-utils jq
+      - name: Pick the mods of this set
+        run: |
+          ARGS=""
+          case "${{ matrix.set }}" in
+            vanilla) ARGS="-Pnosodium=true" ;;
+            sodium) ARGS="" ;;
+            extra)
+              ID=$(curl -fsS -H 'User-Agent: urinth-ci-probe' 'https://api.modrinth.com/v2/project/sodium-extra/version?game_versions=%5B%221.21.4%22%5D&loaders=%5B%22fabric%22%5D' | jq -r '[.[]|select(.version_number|test("0\\.6\\.1"))][0].id')
+              echo "sodium-extra version id: $ID"
+              test -n "$ID"
+              test "$ID" != "null"
+              ARGS="-Pextramods=sodium-extra:$ID" ;;
+          esac
+          echo "mods argument: $ARGS"
+          echo "GRADLE_MODS=$ARGS" >> "$GITHUB_ENV"
+      - name: Make the cloud hooks mandatory (only in this check, never in the real jar)
+        run: |
+          sed -i 's/require = 0/require = 1/' src/main/java/dev/urinth/sunflare/mixin/OptionsCloudsMixin.java src/main/java/dev/urinth/sunflare/mixin/SodiumCloudFarMixin.java src/main/java/dev/urinth/sunflare/mixin/VanillaCloudFarMixin.java
+          sed -i 's/"required": false/"required": true/' src/main/resources/urinth_sunflare.mixins.json
+          grep -n "require = " src/main/java/dev/urinth/sunflare/mixin/OptionsCloudsMixin.java src/main/java/dev/urinth/sunflare/mixin/SodiumCloudFarMixin.java src/main/java/dev/urinth/sunflare/mixin/VanillaCloudFarMixin.java
+      - name: Compile and run the unit tests
+        run: |
+          set -o pipefail
+          ./gradlew build $GRADLE_MODS --no-daemon --console=plain --stacktrace 2>&1 | tail -n 40
+          echo "=== test results"
+          grep -h "<testsuite " build/test-results/test/*.xml | sed -E 's/ timestamp=.*//'
+          echo "=== mixins in the jar"
+          unzip -p build/libs/urinth-sunflare-*[0-9].jar urinth_sunflare.mixins.json | head -30
+      - name: Test server, then the real client
+        run: |
+          export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe MESA_GL_VERSION_OVERRIDE=4.5 MESA_GLSL_VERSION_OVERRIDE=450
+          mkdir -p run
+          echo "eula=true" > run/eula.txt
+          cat > run/server.properties <<'PROPS'
+          online-mode=false
+          server-port=25565
+          view-distance=10
+          simulation-distance=4
+          level-type=minecraft\:flat
+          generator-settings={"layers"\:[{"block"\:"minecraft\:bedrock","height"\:1},{"block"\:"minecraft\:stone","height"\:125},{"block"\:"minecraft\:dirt","height"\:2},{"block"\:"minecraft\:grass_block","height"\:1}],"biome"\:"minecraft\:plains"}
+          generate-structures=false
+          spawn-monsters=false
+          spawn-animals=false
+          spawn-npcs=false
+          difficulty=peaceful
+          gamemode=creative
+          enable-rcon=true
+          rcon.port=25575
+          rcon.password=probe
+          max-tick-time=-1
+          enable-status=false
+          PROPS
+          (./gradlew runServer $GRADLE_MODS --no-daemon --console=plain > server.log 2>&1; echo "GRADLE-EXIT $?" >> server.log) &
+          for i in $(seq 1 120); do
+            sleep 4
+            if grep -q 'Done (' server.log; then break; fi
+            if grep -q 'GRADLE-EXIT' server.log; then break; fi
           done
-          echo "MAPPED-JAR $JAR"
-          test -n "$JAR"
-          echo "=== CLOUD-CLASSES"
-          unzip -Z1 "$JAR" | grep -i cloud | head -40 || true
-          echo "=== OPTIONS-CLOUD-CODE (every method or field of Options that mentions clouds)"
-          javap -p -c -cp "$JAR" net.minecraft.client.Options | awk 'BEGIN{RS="";ORS="\n\n"} /loud/' | head -220
-          echo "=== OPTIONS-RENDER-DISTANCE-CODE"
-          javap -p -c -cp "$JAR" net.minecraft.client.Options | awk 'BEGIN{RS="";ORS="\n\n"} /getEffectiveRenderDistance\(\)|getCloud/' | head -80
-          echo "=== LEVELRENDERER-CLOUD-CODE (lines around every cloud mention)"
-          javap -p -c -cp "$JAR" net.minecraft.client.renderer.LevelRenderer | grep -n -i -B5 -A5 'loud' | cut -c1-230 | head -260
-          for c in net.minecraft.client.CloudStatus net.minecraft.client.renderer.CloudRenderer; do
-            echo "=== SIGNATURES $c"
-            javap -p -cp "$JAR" "$c" || echo "MISSING $c"
+          echo "=== server"
+          grep -n -E 'Done \(|GRADLE-EXIT|ERROR|Exception|Preparing level|flat|Flat' server.log | cut -c1-260 | head -20
+          python3 ../scratch-rcon.py "time set noon" "gamerule doDaylightCycle false" "weather clear" "gamerule doWeatherCycle false" || echo "RCON-FAILED"
+          Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset > xvfb.log 2>&1 &
+          export DISPLAY=:99
+          sleep 3
+          export JAVA_TOOL_OPTIONS="-Dmixin.debug.export=true -Durinth.cloudprobe=true"
+          (./gradlew runClient $GRADLE_MODS --no-daemon --console=plain --args="--quickPlayMultiplayer localhost:25565" > client.log 2>&1; echo "GRADLE-EXIT $?" >> client.log) &
+          RESULT="TIMEOUT"
+          for i in $(seq 1 300); do
+            sleep 5
+            if grep -q "\[Probe\] finished" client.log; then RESULT="FINISHED"; break; fi
+            if grep -q "GRADLE-EXIT" client.log; then RESULT="EXITED"; break; fi
+            if grep -q "Minecraft Crash Report" client.log; then RESULT="CRASH"; break; fi
           done
-          echo "=== DONE"
+          echo "PROBE-RESULT $RESULT after about $((i*5)) s"
+          echo "=== failures in the client log"
+          grep -n -E "FAILED during|InvalidInjection|Critical injection|MixinApplyError|MixinTransformerError|Mixin transformation|InjectionError|was not injected|Minecraft Crash Report|Exception in thread|Could not|Unsupported|not supported" client.log | cut -c1-300 | head -30 || true
+          echo "=== mods and renderer lines"
+          grep -n -i -E "sodium|OpenGL|renderer|llvmpipe" client.log | cut -c1-240 | head -24 || true
+          echo "=== Clouds lines"
+          grep -n "\[Clouds\]" client.log | cut -c1-300 | head -12 || true
+          echo "=== Probe lines"
+          grep "\[Probe\]" client.log | sed -E 's/^.*\(urinth_cloudprobe\) //' | cut -c1-330 || true
+          echo "=== PNG lines"
+          grep -E "PNG(-END)?\|" client.log | sed -E 's/^.*\(urinth_cloudprobe\) //' || true
+          echo "=== end of client log"
+          tail -n 25 client.log | cut -c1-240
+          pkill -f KnotClient || true
+          pkill -f KnotServer || true
+          pkill -f gradle || true
+          pkill Xvfb || true
+          test "$RESULT" = "FINISHED"
