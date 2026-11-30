@@ -105,6 +105,21 @@ public class GameLogExcerptTest {
     }
 
     @Test
+    public void theOptionsCloudsAndSunFlareLinesAreKeptSoTheCloudsCanBeExplained() throws IOException {
+        StringBuilder log = new StringBuilder();
+        for (int i = 1; i <= 60; i++) {
+            if (i == 18) log.append("[Options] options.txt as the launcher found it (read only, never written): renderDistance=2, renderClouds=\"fast\"\n");
+            else if (i == 19) log.append("[SunFlare] INSTALLED\n");
+            else if (i == 25) log.append("[12:00:01] [Render thread/INFO] (urinth_sunflare) [Clouds] render distance 2 is below 4, where the game draws no clouds; they are kept on as fast (Cloud Fix)\n");
+            else log.append("line ").append(i).append('\n');
+        }
+        String text = excerpt(log.toString(), 3, 10, 3, BIG);
+        assertTrue(text, text.contains("#18 [Options] options.txt as the launcher found it"));
+        assertTrue(text, text.contains("#19 [SunFlare] INSTALLED"));
+        assertTrue(text, text.contains("#25 ") && text.contains("[Clouds] render distance 2 is below 4"));
+    }
+
+    @Test
     public void theAdvancedSettingsAntiCrashAndGameStateLinesAreKept() throws IOException {
         StringBuilder log = new StringBuilder();
         for (int i = 1; i <= 60; i++) {

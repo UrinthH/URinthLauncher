@@ -25,8 +25,9 @@ public final class PageChoices {
         + "Light skips the most, Safe skips the least and is the safest. The world is rebuilt when you change it.";
 
     public static final String CLOUDS_NAME = "Cloud Fix";
-    public static final String CLOUDS_TIP = "Clouds vanish at a short render distance: the game cuts off everything beyond 4 times it, and "
-        + "clouds are high up. This gives only the clouds a longer reach. It can cost a little FPS when you look up.";
+    public static final String CLOUDS_TIP = "Below render distance 4 the game draws no clouds at all, whatever Clouds says, and it cuts off "
+        + "everything beyond 4 times the render distance. This keeps your Clouds choice (Fast or Fancy) working at a short render distance. "
+        + "Fast costs the least.";
 
     public static final String HELPERS_NAME = "Chunk Helpers";
     public static final String HELPERS_TIP = "How many background helpers build the blocks of the world. More helpers show new chunks "
