@@ -578,7 +578,8 @@ public class GameRunner {
             Logger.appendToLog("[Options] options.txt as the launcher found it (read only, never written): renderDistance="
                     + MCOptionUtils.get("renderDistance") + ", simulationDistance=" + MCOptionUtils.get("simulationDistance")
                     + ", maxFps=" + MCOptionUtils.get("maxFps") + ", enableVsync=" + MCOptionUtils.get("enableVsync")
-                    + ", renderClouds=" + MCOptionUtils.get("renderClouds"));
+                    + ", renderClouds=" + MCOptionUtils.get("renderClouds")
+                    + CloudsHint.forOptions(versionId, MCOptionUtils.get("renderDistance"), MCOptionUtils.get("renderClouds")));
         } catch (Throwable ignored) {
             // diagnostics only
         }
