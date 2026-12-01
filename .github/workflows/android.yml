@@ -82,6 +82,20 @@ jobs:
           max-tick-time=-1
           enable-status=false
           PROPS
+          cat > run/options.txt <<'OPTS'
+          version:4189
+          enableVsync:false
+          maxFps:60
+          pauseOnLostFocus:false
+          onboardAccessibility:false
+          skipMultiplayerWarning:true
+          joinedFirstServer:true
+          tutorialStep:none
+          narrator:0
+          soundCategory_master:0.0
+          renderDistance:2
+          particles:2
+          OPTS
           (./gradlew runServer $GRADLE_MODS --no-daemon --console=plain > server.log 2>&1; echo "GRADLE-EXIT $?" >> server.log) &
           for i in $(seq 1 120); do
             sleep 4
@@ -97,12 +111,37 @@ jobs:
           export JAVA_TOOL_OPTIONS="-Dmixin.debug.export=true -Durinth.cloudprobe=true"
           (./gradlew runClient $GRADLE_MODS --no-daemon --console=plain --args="--quickPlayMultiplayer localhost:25565" > client.log 2>&1; echo "GRADLE-EXIT $?" >> client.log) &
           RESULT="TIMEOUT"
-          for i in $(seq 1 300); do
+          JOINED=0
+          for i in $(seq 1 84); do
             sleep 5
-            if grep -q "\[Probe\] finished" client.log; then RESULT="FINISHED"; break; fi
-            if grep -q "GRADLE-EXIT" client.log; then RESULT="EXITED"; break; fi
-            if grep -q "Minecraft Crash Report" client.log; then RESULT="CRASH"; break; fi
+            if grep -q "\[Probe\] joined" client.log; then JOINED=1; break; fi
+            if grep -q "GRADLE-EXIT" client.log; then break; fi
+            if grep -q "Minecraft Crash Report" client.log; then break; fi
           done
+          echo "joined=$JOINED after about $((i*5)) s"
+          if [ "$JOINED" = "0" ]; then
+            echo "=== NOT JOINED: what the game is doing"
+            PID=$(pgrep -f 'devlaunchinjector.*quickPlayMultiplayer' | head -1)
+            echo "game pid: $PID"
+            top -b -n 1 | head -14
+            free -m
+            tail -n 8 client.log | cut -c1-240
+            for n in 1 2; do
+              jcmd "$PID" Thread.print > threads$n.txt 2>&1 || true
+              echo "--- thread dump $n: $(grep -c '^"' threads$n.txt) threads"
+              awk '/^"Render thread"/{f=1} f{print} f&&/^$/{exit}' threads$n.txt | head -45 | cut -c1-200
+              sleep 20
+            done
+            echo "--- other busy or blocked threads"
+            grep -E -A6 '^"(main|Server thread|Worker-Main-[0-9]+|Sound engine|Download-[0-9]+|IO-Worker-[0-9]+)"' threads2.txt | head -60 | cut -c1-200
+          else
+            for i in $(seq 1 240); do
+              sleep 5
+              if grep -q "\[Probe\] finished" client.log; then RESULT="FINISHED"; break; fi
+              if grep -q "GRADLE-EXIT" client.log; then RESULT="EXITED"; break; fi
+              if grep -q "Minecraft Crash Report" client.log; then RESULT="CRASH"; break; fi
+            done
+          fi
           echo "PROBE-RESULT $RESULT after about $((i*5)) s"
           echo "=== failures in the client log"
           grep -n -E "FAILED during|InvalidInjection|Critical injection|MixinApplyError|MixinTransformerError|Mixin transformation|InjectionError|was not injected|Minecraft Crash Report|Exception in thread|Could not|Unsupported|not supported" client.log | cut -c1-300 | head -30 || true
