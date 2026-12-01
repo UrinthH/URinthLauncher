@@ -25,44 +25,33 @@ jobs:
         run: ./gradlew build --no-daemon --console=plain 2>&1 | tail -n 12
       - name: Look inside the remapped jar
         run: |
+          set +e
           JAR=$(ls build/libs/urinth-sunflare-*.jar | grep -v -E 'sources|dev' | head -1)
-          echo "jar: $JAR"
-          unzip -l "$JAR" | grep -i -E "refmap|mixins.json|OptionsCloudsMixin|VanillaCloudFarMixin|SodiumCloudFarMixin|CloudReach|CloudFar" | awk '{print $1, $4}'
-          echo "=== mixins.json"
-          unzip -p "$JAR" urinth_sunflare.mixins.json
-          REF=$(unzip -l "$JAR" | grep -o -E '[A-Za-z0-9_.-]*refmap[A-Za-z0-9_.-]*\.json' | head -1)
-          echo "=== refmap file: $REF"
-          unzip -p "$JAR" "$REF" > refmap.json
-          echo "top-level keys: $(jq -c 'keys' refmap.json)"
-          echo "--- mappings for the cloud mixins"
-          jq -c '.mappings | to_entries[] | select(.key|test("Cloud|SodiumCloud")) ' refmap.json
-          echo "--- data for the cloud mixins"
-          jq -c '.data | to_entries[] | .key as $k | .value | to_entries[] | select(.key|test("Cloud")) | {env:$k, mixin:.key, entries:.value}' refmap.json
-          echo "--- whole refmap size: $(wc -c < refmap.json) bytes, mixin classes in it: $(jq '.mappings|length' refmap.json)"
+          echo "jar: $JAR"; ls -la build/libs | awk '{print $5, $9}'
+          echo "=== any refmap anywhere? (jar, classes, resources)"
+          unzip -l "$JAR" | grep -i refmap; find build -iname '*refmap*' | head
+          echo "=== processed mixin json in the build folder"
+          cat build/resources/main/urinth_sunflare.mixins.json 2>/dev/null | head -20
+          mkdir -p x && cd x && unzip -q -o "../$JAR" && cd ..
+          for C in OptionsCloudsMixin VanillaCloudFarMixin SodiumCloudFarMixin; do
+            echo "=================== $C (REMAPPED jar: what the phone gets)"
+            javap -v -p -cp x "dev.urinth.sunflare.mixin.$C" 2>&1 | grep -E "^  [a-z].*\(|Mixin|Inject|Shadow|ModifyVariable|method=|targets=|value=|RuntimeInvisibleAnnotations|class_[0-9]+|method_[0-9]+|field_[0-9]+|getCloudsType|cloudStatus|getEffectiveRenderDistance|CloudRenderer|CloudStatus" | grep -v -E "^\s+#[0-9]+ = (Utf8|Class)\s+(java|org/joml)" | cut -c1-210 | head -60
+          done
+          echo "=================== OptionsCloudsMixin (COMPILED classes, before remapping)"
+          javap -v -p -cp build/classes/java/main dev.urinth.sunflare.mixin.OptionsCloudsMixin 2>&1 | grep -E "getCloudsType|cloudStatus|getEffectiveRenderDistance|method=|Options|CloudStatus" | cut -c1-200 | head -20
       - name: Check the names against the game's production (intermediary) jar
         run: |
+          set +e
           IJ=""
           for j in $(find "$HOME/.gradle" -name '*.jar' -size +4M 2>/dev/null); do
             if unzip -l "$j" 2>/dev/null | grep -q ' net/minecraft/class_315.class'; then IJ="$j"; break; fi
           done
           echo "intermediary game jar: ${IJ:-NOT FOUND}"
           test -n "$IJ" || exit 0
-          jq -r '.data | to_entries[] | .value | to_entries[] | select(.key|test("Cloud")) | .value | to_entries[] | .value' refmap.json | sort -u > refs.txt
-          jq -r '.mappings | to_entries[] | select(.key|test("Cloud")) | .value | to_entries[] | .value' refmap.json | sort -u >> refs.txt
-          sort -u refs.txt -o refs.txt
-          echo "--- names the refmap points at:"; cat refs.txt
-          echo "--- do they exist in the game (javap)?"
-          while read -r ref; do
-            case "$ref" in
-              L*';'*'('*)
-                cls=$(echo "$ref" | sed -E 's/^L([^;]+);.*/\1/' | tr '/' '.')
-                name=$(echo "$ref" | sed -E 's/^L[^;]+;([^(:]+).*/\1/')
-                if javap -p -cp "$IJ" "$cls" 2>/dev/null | grep -q -F " $name("; then echo "OK      $cls $name"; else echo "MISSING $cls $name"; fi ;;
-              *) echo "(no owner in entry) $ref" ;;
-            esac
-          done < refs.txt
-          echo "--- the game's own cloud classes (intermediary names)"
-          unzip -l "$IJ" | grep -i -E 'net/minecraft/class_(315|761|11[0-9]{3})\.class' | awk '{print $4}' | head -3
-          echo "--- CloudRenderer by shape: classes that have a method taking (int, CloudStatus-like, float, Matrix4f, Matrix4f, Vec3, float)"
-          for c in $(unzip -l "$IJ" | grep -o -E 'net/minecraft/class_[0-9]+\.class' | sed 's/\.class//' | tr '/' '.' | head -4000); do :; done
-          javap -p -cp "$IJ" net.minecraft.class_315 2>/dev/null | grep -E "method_[0-9]+\(\)" | head -0
+          echo "--- Options (class_315): every method returning/using clouds or render distance"
+          javap -p -cp "$IJ" net.minecraft.class_315 2>/dev/null | grep -E "method_[0-9]+\(\)" | grep -E "class_[0-9]+ method_|int method_" | head -80 | cut -c1-170
+          echo "--- names found in the remapped mixin classes, checked against class_315"
+          mkdir -p y && cd y && unzip -q -o "../build/libs/$(ls ../build/libs | grep -v -E 'sources|dev' | head -1)" && cd ..
+          for N in $(javap -v -p -cp y dev.urinth.sunflare.mixin.OptionsCloudsMixin 2>/dev/null | grep -o -E 'method_[0-9]+|field_[0-9]+' | sort -u); do
+            if javap -p -cp "$IJ" net.minecraft.class_315 2>/dev/null | grep -q -F "$N"; then echo "OK in class_315: $N"; else echo "NOT in class_315: $N"; fi
+          done
