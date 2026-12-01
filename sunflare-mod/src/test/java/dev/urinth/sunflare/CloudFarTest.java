@@ -10,7 +10,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** The far-plane arithmetic behind Cloud Fix. The matrix itself is the mixin's; these are the four numbers it works from. */
+/** What Cloud Fix decides (clouds back on below render distance 4) and the far-plane arithmetic behind it. The game's own objects are the mixins'; these are plain numbers. */
 class CloudFarTest {
     private static final float NEAR = 0.05f;
 
@@ -69,8 +69,11 @@ class CloudFarTest {
         assertEquals(CloudFar.REACH, CloudFar.farFor(192f));
         assertEquals(CloudFar.REACH, CloudFar.farFor(256f));
         assertEquals(CloudFar.REACH, CloudFar.farFor(271.9f));
+        assertEquals(CloudFar.REACH, CloudFar.farFor(320f));
+        assertEquals(CloudFar.REACH, CloudFar.farFor(384f));
+        assertEquals(CloudFar.REACH, CloudFar.farFor(CloudFar.REACH - 0.1f));
         assertEquals(CloudFar.REACH, CloudFar.farFor(CloudFar.REACH));
-        assertEquals(320f, CloudFar.farFor(320f));
+        assertEquals(512f, CloudFar.farFor(512f));
         assertEquals(768f, CloudFar.farFor(768f));
         assertEquals(4096f, CloudFar.farFor(4096f));
     }
@@ -87,6 +90,14 @@ class CloudFarTest {
     void theReachIsPastWhereSodiumsCloudsHaveFadedIntoTheFog() {
         // Sodium: the clouds are drawn 32 cells out at the least, and its fog ends at 8 blocks per cell.
         assertTrue(CloudFar.REACH > 32 * 8);
+        // Its cloud shader fades over four times the width of the fog: full strength to 230.4 blocks, gone at 332.8 (sideways).
+        double fogEnd = 32 * 8;
+        double fogStart = fogEnd - Math.min(64.0, Math.max(4.0, fogEnd / 10.0));
+        double goneAt = fogStart + 4.0 * (fogEnd - fogStart);
+        assertEquals(332.8, goneAt, 0.01);
+        // A cloud that far out and 250 blocks above a camera deep underground is the farthest the camera ever has to reach.
+        double farthest = Math.sqrt(goneAt * goneAt + 250.0 * 250.0);
+        assertTrue(CloudFar.REACH > farthest, "no visible edge at " + farthest);
         // and it is still a short distance, not "everything": the clouds are not drawn a long way farther than they are seen
         assertTrue(CloudFar.REACH < 512f);
     }
@@ -108,6 +119,8 @@ class CloudFarTest {
         // 250 blocks along the view is cut by the old camera (depth past 1) and drawn by the new one
         assertTrue(ndc(oldM22, oldM32, 250.0) > 1.0, "the old camera cuts it off");
         assertTrue(ndc(m22, m32, 250.0) < 1.0, "the new camera draws it");
+        assertTrue(ndc(m22, m32, 420.0) < 1.0, "the farthest cloud that is still visible is drawn");
+        assertTrue(ndc(m22, m32, CloudFar.REACH + 5.0) > 1.0, "beyond the reach nothing is drawn");
         // what both cameras draw is still drawn, and in the same order front to back
         double previous = -2.0;
         for (double d = 1.0; d <= 250.0; d += 7.0) {
@@ -133,6 +146,63 @@ class CloudFarTest {
         assertFalse(CloudFar.enabled());
         CloudFar.setEnabled(true);
         assertTrue(CloudFar.enabled());
+    }
+
+    @Test
+    void cloudsTheGameSwitchedOffComeBackOnlyWhenThePlayerChoseThem() {
+        // the game answers OFF (render distance below 4) and the player chose Fast or Fancy: the choice is given back
+        assertTrue(CloudFar.switchBackOn(true, true));
+        // the player chose Off: it stays Off
+        assertFalse(CloudFar.switchBackOn(true, false));
+        // the game's answer was not Off: nothing to give back
+        assertFalse(CloudFar.switchBackOn(false, true));
+        assertFalse(CloudFar.switchBackOn(false, false));
+    }
+
+    @Test
+    void theSettingSwitchesBothHalvesAndEachHalfHasItsOwnSwitch() {
+        assertTrue(CloudFar.keepOn());
+        assertTrue(CloudFar.enabled());
+
+        CloudFar.setEnabled(false);
+        assertFalse(CloudFar.keepOn());
+        assertFalse(CloudFar.enabled());
+        assertFalse(CloudFar.switchBackOn(true, true), "off means the game's own answer");
+
+        CloudFar.setHalves(false, true);
+        assertTrue(CloudFar.switchBackOn(true, true));
+        assertFalse(CloudFar.enabled());
+
+        CloudFar.setHalves(true, false);
+        assertFalse(CloudFar.switchBackOn(true, true));
+        assertTrue(CloudFar.enabled());
+
+        CloudFar.setEnabled(true);
+        assertTrue(CloudFar.keepOn());
+        assertTrue(CloudFar.enabled());
+    }
+
+    @Test
+    void theGameDrawsNoCloudsBelowRenderDistanceFour() {
+        assertEquals(4, CloudFar.VANILLA_MIN_RENDER_DISTANCE);
+    }
+
+    @Test
+    void theLogHearsWhichRenderDistanceHidTheCloudsOnceAndOnlyAFewTimes() {
+        String first = CloudFar.reportKeptOn(2, "FANCY");
+        assertNotNull(first);
+        assertTrue(first.contains("render distance 2") && first.contains("fancy") && first.contains("below 4"), first);
+        assertNull(CloudFar.reportKeptOn(2, "FANCY"), "the same again is not news");
+        assertNull(CloudFar.reportKeptOn(2, "FANCY"));
+
+        String second = CloudFar.reportKeptOn(2, "FAST");
+        assertNotNull(second);
+        assertTrue(second.contains("fast"), second);
+
+        assertNotNull(CloudFar.reportKeptOn(3, "FAST"));
+        assertNotNull(CloudFar.reportKeptOn(1, "FAST"));
+        assertNull(CloudFar.reportKeptOn(2, "FANCY"), "four lines is the most a game log gets");
+        assertNull(CloudFar.reportKeptOn(3, "FANCY"));
     }
 
     @Test

@@ -4,11 +4,13 @@
   "package": "dev.urinth.sunflare.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "OptionsCloudsMixin",
     "SodiumBlockUpdateMixin",
     "SodiumChunkThreadsMixin",
     "SodiumCloudFarMixin",
     "SodiumLeafCullMixin",
-    "SodiumOptionsPageMixin"
+    "SodiumOptionsPageMixin",
+    "VanillaCloudFarMixin"
   ],
   "injectors": {
     "defaultRequire": 0
