@@ -15,6 +15,9 @@ jobs:
       fail-fast: false
       matrix:
         dir: [boost-mod, boost-mod-1.21.11]
+        # the refresh rate the launcher would pass: 480 makes the aim 240 fps (a software renderer is far below it, so the
+        # quick lane has something to answer), 60 makes the aim 56 (a calm game, so the quick lane must stay quiet)
+        hz: [480, 60]
     runs-on: ubuntu-22.04
     timeout-minutes: 50
     defaults:
@@ -89,8 +92,7 @@ jobs:
           Xvfb :99 -screen 0 1280x720x24 +extension GLX +render -noreset > xvfb.log 2>&1 &
           export DISPLAY=:99
           sleep 3
-          # a screen of 480 Hz makes the aim 240 fps, so a software renderer is far below it and the quick lane has something to answer
-          export JAVA_TOOL_OPTIONS="-Durinth.refreshHz=480"
+          export JAVA_TOOL_OPTIONS="-Durinth.refreshHz=${{ matrix.hz }}"
           (./gradlew runClient --no-daemon --console=plain --args="--quickPlayMultiplayer localhost:25565" > client.log 2>&1; echo "GRADLE-EXIT $?" >> client.log) &
           RESULT="TIMEOUT"
           for i in $(seq 1 100); do
@@ -100,13 +102,14 @@ jobs:
             if grep -q "Minecraft Crash Report" client.log; then break; fi
           done
           echo "joined line in the server log after about $((i*5)) s: $(grep -c 'joined the game' server.log)"
-          for i in $(seq 1 60); do
+          # two real summaries (one every 30 s in a world); the news line also contains the tag, so look for the numbers
+          for i in $(seq 1 40); do
             sleep 5
-            if grep -q "\[URinth Frames\]" client.log; then RESULT="FRAMES"; break; fi
+            if [ "$(grep -c -E '\[URinth Frames\] [0-9]+ s: avg' client.log)" -ge 2 ]; then RESULT="TWO-SUMMARIES"; break; fi
             if grep -q "GRADLE-EXIT" client.log; then RESULT="EXITED"; break; fi
             if grep -q "Minecraft Crash Report" client.log; then RESULT="CRASH"; break; fi
           done
-          sleep 20
+          sleep 3
           echo "PROBE-RESULT $RESULT after about $((i*5)) s more"
           echo "=== failures in the client log"
           grep -n -E "FAILED during|InvalidInjection|Critical injection|MixinApplyError|MixinTransformerError|Mixin transformation|InjectionError|was not injected|Minecraft Crash Report|Exception in thread|switched itself off" client.log | cut -c1-300 | head -30 || true
@@ -123,7 +126,14 @@ jobs:
           pkill -f gradle || true
           pkill Xvfb || true
           grep -q "frame by frame timing is on" client.log || { echo "CHECK FAILED: the frame hook did not report"; exit 1; }
-          grep -q "within half a second" client.log || { echo "CHECK FAILED: the quick lane never answered"; exit 1; }
-          grep -q "\[URinth Frames\]" client.log || { echo "CHECK FAILED: no frame summary"; exit 1; }
+          [ "$(grep -c -E '\[URinth Frames\] [0-9]+ s: avg' client.log)" -ge 2 ] || { echo "CHECK FAILED: fewer than two frame summaries"; exit 1; }
           if grep -q "switched itself off" client.log; then echo "CHECK FAILED: the mod switched itself off"; exit 1; fi
+          QUICK=$(grep -c "within half a second" client.log || true)
+          echo "quick lane answers: $QUICK (aim from ${{ matrix.hz }} Hz)"
+          if [ "${{ matrix.hz }}" = "480" ]; then
+            [ "$QUICK" -ge 1 ] || { echo "CHECK FAILED: the quick lane never answered"; exit 1; }
+          else
+            LEVELS=$(grep -c -E "URinth Boost\] level (light|strong|max)" client.log || true)
+            echo "QUIET-CHECK level changes upwards in a calm game: $LEVELS (information only)"
+          fi
           echo "ALL CHECKS PASSED"
