@@ -411,4 +411,95 @@ public class GameLogExcerptTest {
         String text = excerpt("line 1\n[URinth Lag] hello\nline 3\n", 10, 10);
         assertFalse(text, text.contains("Big FPS drops"));
     }
+
+    private static final String FRAMES_A = "[20:41:42] [Render thread/INFO] (urinth_boost) [URinth Frames] 30 s: avg 88 fps, 1% low 61 fps, worst frame 44 ms; "
+            + "slower than 16.7 ms 3.1%, 33 ms 0.6%, 50 ms 0.1%, 100 ms 0.0%; memory collections 1 (20 ms), memory 51% of 1024 MB, drawn per frame 12 entities, 2 players; Boost off";
+    private static final String FRAMES_B = "[20:42:12] [Render thread/INFO] (urinth_boost) [URinth Frames] 30 s: avg 40 fps, 1% low 12 fps, worst frame 410 ms; "
+            + "slower than 16.7 ms 90.0%, 33 ms 38.2%, 50 ms 9.0%, 100 ms 1.2%; memory collections 4 (300 ms), memory 83% of 1024 MB, drawn per frame 150 entities, 30 players; Boost strong";
+    private static final String FRAMES_C = "[20:42:43] [Render thread/INFO] (urinth_boost) [URinth Frames] 31 s: avg 76 fps, 1% low 30 fps, worst frame 90 ms; "
+            + "slower than 16.7 ms 20.0%, 33 ms 5.0%, 50 ms 1.0%, 100 ms 0.0%; memory collections 0 (0 ms), memory 60% of 1024 MB, drawn per frame 40 entities, 5 players; Boost max";
+    private static final String BOOST_STARTED = "[20:40:01] [Render thread/INFO] (urinth_boost) [URinth Boost] mode auto, aiming for 85 fps, other players auto. Hooks: new particles";
+    private static final String BOOST_HOOK = "[20:40:50] [Render thread/INFO] (urinth_boost) [URinth Boost] frame by frame timing is on: a collapse of the frame rate is answered within about half a second";
+
+    private static String logWith(String... special) {
+        StringBuilder log = new StringBuilder();
+        for (int i = 1; i <= 80; i++) {
+            if (i % 20 == 0 && i / 20 <= special.length) log.append(special[i / 20 - 1]).append('\n');
+            else log.append("line ").append(i).append('\n');
+        }
+        return log.toString();
+    }
+
+    @Test
+    public void frameTimeSummariesTheBoostModWroteAreSummarisedOverTheWholeLog() throws IOException {
+        String text = excerpt(logWith(FRAMES_A, FRAMES_B, FRAMES_C), 3, 0, 3, BIG);
+        assertTrue(text, text.startsWith("--- summary counted over the whole log ---\n"
+                + "Frame times noted by the Boost mod (a summary every 30 s in a world): 3 summaries over 91 s; average 68 fps; "
+                + "lowest 1% low 12 fps; worst single frame 410 ms; most frames slower than 33 ms in one summary: 38.2%\n"
+                + "Worst summary: [URinth Frames] 30 s: avg 40 fps, 1% low 12 fps, worst frame 410 ms; "));
+        assertTrue(text, text.contains("\nLast summary: [URinth Frames] 31 s: avg 76 fps, 1% low 30 fps, worst frame 90 ms; "));
+        assertFalse(text, text.contains("Big FPS drops"));
+    }
+
+    @Test
+    public void whenTheWorstSummaryIsTheLastOneItIsShownOnce() throws IOException {
+        String text = excerpt(logWith(FRAMES_A, FRAMES_C, FRAMES_B), 3, 0, 3, BIG);
+        assertTrue(text, text.contains("3 summaries"));
+        assertTrue(text, text.contains("\nWorst summary: [URinth Frames] 30 s: avg 40 fps, 1% low 12 fps"));
+        assertFalse(text, text.contains("Last summary"));
+    }
+
+    @Test
+    public void oneSummaryIsCalledASummary() throws IOException {
+        String text = excerpt(logWith(FRAMES_A), 3, 0, 3, BIG);
+        assertTrue(text, text.contains(": 1 summary over 30 s; average 88 fps; lowest 1% low 61 fps; worst single frame 44 ms; "
+                + "most frames slower than 33 ms in one summary: 0.6%\n"));
+        assertFalse(text, text.contains("Last summary"));
+    }
+
+    @Test
+    public void aLogWithoutFrameLinesHasNoFrameSummary() throws IOException {
+        String text = excerpt(lines(50), 3, 0, 3, BIG);
+        assertFalse(text, text.contains("Frame times"));
+    }
+
+    @Test
+    public void aFrameLineThatIsNotASummaryIsNotCounted() throws IOException {
+        String text = excerpt("line 1\n[URinth Frames] hello\n[URinth Frames] 30 s: avg lots fps\nline 4\n", 10, 10);
+        assertFalse(text, text.contains("Frame times"));
+    }
+
+    @Test
+    public void aFrameLineWithAbsurdNumbersIsIgnoredAndDoesNotBreakTheCopy() throws IOException {
+        String line = "[URinth Frames] 99999999999999 s: avg 99999999999999 fps, 1% low 1 fps, worst frame 1 ms; "
+                + "slower than 16.7 ms 0.0%, 33 ms 0.0%";
+        String text = excerpt("line 1\n" + line + "\nline 3\n", 10, 10);
+        assertFalse(text, text.contains("Frame times"));
+    }
+
+    @Test
+    public void aBoostModThatWroteNoFrameSummaryIsSaidSoWhenTheHookWasNotReported() throws IOException {
+        String text = excerpt(logWith(BOOST_STARTED), 3, 0, 3, BIG);
+        assertTrue(text, text.contains("Frame times: the Boost mod is in this log but wrote no frame time summary "
+                + "(the world was not joined for 30 s, or the mod is older than 1.3)"));
+    }
+
+    @Test
+    public void noNoteIsMadeWhenTheHookWasReportedButThirtySecondsHaveNotPassedYet() throws IOException {
+        String text = excerpt(logWith(BOOST_STARTED, BOOST_HOOK), 3, 0, 3, BIG);
+        assertFalse(text, text.contains("Frame times"));
+    }
+
+    @Test
+    public void noNoteIsMadeWhenThereIsNoBoostModInTheLog() throws IOException {
+        String text = excerpt(lines(80), 3, 0, 3, BIG);
+        assertFalse(text, text.contains("Frame times"));
+    }
+
+    @Test
+    public void frameSummariesAndLagReportsAreCountedSeparately() throws IOException {
+        String text = excerpt(logWith(LAG_A, FRAMES_A, FRAMES_B), 3, 0, 3, BIG);
+        assertTrue(text, text.contains("Big FPS drops (below half of the aim) noted by the Boost mod: 1; likely causes: memory collections x1"));
+        assertTrue(text, text.contains("Frame times noted by the Boost mod (a summary every 30 s in a world): 2 summaries over 60 s"));
+    }
 }

@@ -15,6 +15,12 @@ public final class BoostRuntime {
     public static final long SAMPLE_MS = 1_000;
     /** After joining a world the frame rate means little (chunks are loading); readings are ignored this long. */
     public static final long WARMUP_MS = 8_000;
+    /**
+     * The quick reactions (half a second, from the frame-by-frame meter) start this long after joining a world. That is
+     * shorter than {@link #WARMUP_MS} because a crowd at the spawn point is exactly what they are for, and a reaction
+     * that does not help is taken back by the governor's own verdict.
+     */
+    public static final long FAST_WARMUP_MS = 3_000;
 
     private volatile Limits limits = Limits.forLevel(BoostLevel.OFF);
     private volatile BoostMode mode;
@@ -26,9 +32,20 @@ public final class BoostRuntime {
     private final PlayerCap playerCap = new PlayerCap();
     private final LagWatch lag = new LagWatch();
     private final LagWatch.Reading reading = new LagWatch.Reading();
+    private final FrameMeter meter = new FrameMeter();
+    private final FrameLog frameLog = new FrameLog();
+    private final LagWatch.Reading frameReading = new LagWatch.Reading();
     private volatile Probe probe;
     private volatile Consumer<String> lagSink;
     private boolean lagBroken;
+    private boolean frameLogBroken;
+    private boolean frameHookSeen;
+    private boolean frameHookReported;
+    private long frameSeenAt = Long.MIN_VALUE / 4;
+    private long prevFrameGcCount = -1;
+    private long prevFrameGcMillis = -1;
+    private long prevFrameEntityCalls = -1;
+    private long prevFramePlayerCalls = -1;
 
     private volatile int playersSetting;
     private volatile int playersAround;
@@ -236,6 +253,107 @@ public final class BoostRuntime {
         return playerCap.hiddenCount();
     }
 
+    // ---- the frame by frame meter ----
+
+    /**
+     * Call at the start of every frame, from the game's main thread (a hook in the game's frame loop). Feeds the quick
+     * reactions and the frame summary. When this is never called (the hook did not apply on some game version) nothing
+     * is lost: the once-a-second path in {@link #tick} works as it always did.
+     *
+     * @param nowNs a clock in nanoseconds that only goes forward
+     */
+    public void frame(long nowNs) {
+        if (problem != null) return;
+        frameHookSeen = true;
+        frameSeenAt = nowNs / 1_000_000L;
+        int windowFps = meter.frame(nowNs);
+        if (!wasInWorld) return;
+        long nowMs = nowNs / 1_000_000L;
+        long frameNs = meter.lastFrameNs();
+        if (frameNs > 0) frameLog.add(nowMs, frameNs);
+        if (nowMs - joinedAt < FAST_WARMUP_MS) return;
+        if (windowFps > 0 && mode.isAuto() && !bench.active()) {
+            int before = limits.level;
+            governor.sampleFast(nowMs, windowFps);
+            applyLevel();
+            if (limits.level != before) lastFps = windowFps;
+        }
+        if (frameLog.due(nowMs)) writeFrameLine(nowMs);
+    }
+
+    /** True once the game has called {@link #frame} at least once (the hook applied). */
+    public boolean frameHookLive() {
+        return frameHookSeen;
+    }
+
+    /** True exactly once, the first time {@link #frame} was called: for one line in the game log. */
+    public boolean takeFrameHookNews() {
+        if (!frameHookSeen || frameHookReported) return false;
+        frameHookReported = true;
+        return true;
+    }
+
+    /** The last frame summary line; empty until there was one. */
+    public String lastFrameLine() {
+        return frameLog.last();
+    }
+
+    /** Notes the counters as they stand when the player comes into a world, so the first summary is about this world. */
+    private void startFramePeriod() {
+        if (lagSink == null) return; // nobody reads the summary, so nothing is asked of the game
+        try {
+            frameReading.clear();
+            Probe source = probe;
+            if (source != null) source.fill(frameReading);
+            prevFrameGcCount = frameReading.gcCount;
+            prevFrameGcMillis = frameReading.gcMillis;
+        } catch (RuntimeException | LinkageError error) {
+            prevFrameGcCount = -1;
+            prevFrameGcMillis = -1;
+        }
+        prevFrameEntityCalls = stats.calls(BoostStats.ENTITY);
+        prevFramePlayerCalls = stats.calls(BoostStats.PLAYER);
+    }
+
+    private void writeFrameLine(long nowMs) {
+        Consumer<String> sink = lagSink;
+        if (sink == null || frameLogBroken) return;
+        try {
+            frameReading.clear();
+            Probe source = probe;
+            if (source != null) source.fill(frameReading);
+            long frames = Math.max(1, frameLog.frames());
+            StringBuilder extra = new StringBuilder();
+            if (frameReading.gcCount >= 0 && frameReading.gcMillis >= 0 && prevFrameGcCount >= 0 && prevFrameGcMillis >= 0) {
+                extra.append("memory collections ").append(Math.max(0, frameReading.gcCount - prevFrameGcCount)).append(" (")
+                        .append(Math.max(0, frameReading.gcMillis - prevFrameGcMillis)).append(" ms)");
+            }
+            prevFrameGcCount = frameReading.gcCount;
+            prevFrameGcMillis = frameReading.gcMillis;
+            if (frameReading.heapMaxMb > 0 && frameReading.heapUsedMb >= 0) {
+                if (extra.length() > 0) extra.append(", ");
+                extra.append("memory ").append(Math.min(100, frameReading.heapUsedMb * 100 / frameReading.heapMaxMb))
+                        .append("% of ").append(frameReading.heapMaxMb).append(" MB");
+            }
+            long entityCalls = stats.calls(BoostStats.ENTITY);
+            long playerCalls = stats.calls(BoostStats.PLAYER);
+            if (prevFrameEntityCalls >= 0 && prevFramePlayerCalls >= 0) {
+                if (extra.length() > 0) extra.append("; ");
+                extra.append("drawn per frame ").append(Math.round((double) (entityCalls - prevFrameEntityCalls) / frames))
+                        .append(" entities, ").append(Math.round((double) (playerCalls - prevFramePlayerCalls) / frames))
+                        .append(" players");
+            }
+            prevFrameEntityCalls = entityCalls;
+            prevFramePlayerCalls = playerCalls;
+            if (extra.length() > 0) extra.append("; ");
+            extra.append("Boost ").append(BoostLevel.name(limits.level));
+            String line = frameLog.take(nowMs, extra.toString());
+            if (line != null) sink.accept(line);
+        } catch (RuntimeException | LinkageError error) {
+            frameLogBroken = true; // the summary is a luxury: a failure in it must never switch Boost itself off
+        }
+    }
+
     // ---- the clock ----
 
     /** Call at the start of every game tick: the particle allowance starts again. */
@@ -255,6 +373,11 @@ public final class BoostRuntime {
         if (!inWorld) {
             wasInWorld = false;
             lag.leaveWorld();
+            frameLog.leaveWorld();
+            prevFrameGcCount = -1;
+            prevFrameGcMillis = -1;
+            prevFrameEntityCalls = -1;
+            prevFramePlayerCalls = -1;
             if (bench.active()) bench.cancel();
             governor.reset();
             playerCap.clear();
@@ -265,6 +388,7 @@ public final class BoostRuntime {
         if (!wasInWorld) {
             wasInWorld = true;
             joinedAt = nowMs;
+            startFramePeriod();
         }
         if (nowMs - lastSampleAt < SAMPLE_MS) return;
         lastSampleAt = nowMs;
@@ -332,6 +456,9 @@ public final class BoostRuntime {
                 break;
             case MOB:
                 limit = l.mobDistSq;
+                break;
+            case DISPLAY:
+                limit = l.displayDistSq;
                 break;
             default:
                 return false;

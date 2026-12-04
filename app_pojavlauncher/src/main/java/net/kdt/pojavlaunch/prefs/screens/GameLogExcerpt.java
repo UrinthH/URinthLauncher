@@ -197,8 +197,9 @@ final class GameLogExcerpt {
     /**
      * Numbers counted over every line of the log while it is read: the memory-collection pauses the
      * JVM logs ("[71.2s][info][gc] GC(18) Pause Young (Mixed) ... 94.223ms"), how often the
-     * launcher noted that the system lowered the screen's refresh rate, and the big frame rate drops the
-     * Boost mod noted ("[URinth Lag] lasted 7 s, lowest 8 fps, ... likely: memory collections").
+     * launcher noted that the system lowered the screen's refresh rate, the big frame rate drops the
+     * Boost mod noted ("[URinth Lag] lasted 7 s, lowest 8 fps, ... likely: memory collections") and the
+     * 30 second frame time summaries of the Boost mod ("[URinth Frames] 30 s: avg 90 fps, 1% low 61 fps, ...").
      */
     static final class LogStats {
         private static final Pattern GC_PAUSE = Pattern.compile(
@@ -213,6 +214,16 @@ final class GameLogExcerpt {
                 "memory collections", "memory nearly full", "a crowd of entities", "not memory and not a crowd", "cannot tell"};
         /** A line of the report is cut to this many characters in the summary. */
         private static final int LAG_LINE_MAX = 330;
+        /** The tag the Boost mod puts in front of its frame time summaries (FrameLog.TAG in boost-mod). */
+        private static final String FRAMES_TAG = "[URinth Frames] ";
+        /** The start of a summary: how long it covered, the average, the 1% low, the worst frame, the share of slow frames. */
+        private static final Pattern FRAMES_LINE = Pattern.compile(
+                "^(\\d{1,6}) s: avg (\\d{1,6}) fps, 1% low (\\d{1,6}) fps, worst frame (\\d{1,6}) ms; "
+                        + "slower than 16\\.7 ms (\\d{1,3}(?:\\.\\d)?)%, 33 ms (\\d{1,3}(?:\\.\\d)?)%");
+        /** Said once by the Boost mod 1.3 or newer when every frame is timed (BoostGame in boost-mod). */
+        private static final String BOOST_FRAME_HOOK = "[URinth Boost] frame by frame timing is on";
+        /** Said once by every Boost mod when it starts (BoostGame in boost-mod). */
+        private static final String BOOST_START = "[URinth Boost] mode ";
 
         private int pauses;
         private double totalMs;
@@ -231,6 +242,16 @@ final class GameLogExcerpt {
         private int worstLagFps = Integer.MAX_VALUE;
         private String worstLagLine = "";
         private final int[] lagCauses = new int[LAG_CAUSES.length];
+        private int frameLines;
+        private long frameSeconds;
+        private long frameAverageTimesSeconds;
+        private int lowestOnePercent = Integer.MAX_VALUE;
+        private int worstFrameMs;
+        private double mostOver33;
+        private String worstFramesLine = "";
+        private String lastFramesLine = "";
+        private boolean boostSeen;
+        private boolean frameHookSeen;
 
         void accept(String line) {
             if (line.isEmpty()) return;
@@ -261,7 +282,38 @@ final class GameLogExcerpt {
             }
             if (line.contains(REFRESH_LOWERED)) refreshLowered++;
             int lag = line.indexOf(LAG_TAG);
-            if (lag >= 0) acceptLag(line.substring(lag));
+            if (lag >= 0) {
+                acceptLag(line.substring(lag));
+                return;
+            }
+            int frames = line.indexOf(FRAMES_TAG);
+            if (frames >= 0) {
+                acceptFrames(line.substring(frames));
+                return;
+            }
+            if (line.contains(BOOST_FRAME_HOOK)) frameHookSeen = true;
+            else if (line.contains(BOOST_START)) boostSeen = true;
+        }
+
+        private void acceptFrames(String report) {
+            Matcher frames = FRAMES_LINE.matcher(report.substring(FRAMES_TAG.length()));
+            if (!frames.find()) return;
+            int seconds = Integer.parseInt(frames.group(1));
+            int average = Integer.parseInt(frames.group(2));
+            int onePercentLow = Integer.parseInt(frames.group(3));
+            int worstMs = Integer.parseInt(frames.group(4));
+            double slowShare = Double.parseDouble(frames.group(6));
+            String kept = report.length() > LAG_LINE_MAX ? report.substring(0, LAG_LINE_MAX) + "..." : report;
+            frameLines++;
+            frameSeconds += seconds;
+            frameAverageTimesSeconds += (long) average * seconds;
+            if (onePercentLow < lowestOnePercent) {
+                lowestOnePercent = onePercentLow;
+                worstFramesLine = kept;
+            }
+            worstFrameMs = Math.max(worstFrameMs, worstMs);
+            mostOver33 = Math.max(mostOver33, slowShare);
+            lastFramesLine = kept;
         }
 
         private void acceptLag(String report) {
@@ -316,6 +368,19 @@ final class GameLogExcerpt {
                 if (causes.length() > 0) text.append("; likely causes: ").append(causes);
                 lines.add(text.toString());
                 if (!worstLagLine.isEmpty()) lines.add("Worst drop: " + worstLagLine);
+            }
+            if (frameLines > 0) {
+                lines.add("Frame times noted by the Boost mod (a summary every 30 s in a world): " + frameLines
+                        + (frameLines == 1 ? " summary" : " summaries") + " over " + duration(frameSeconds)
+                        + "; average " + Math.round((double) frameAverageTimesSeconds / Math.max(1, frameSeconds))
+                        + " fps; lowest 1% low " + lowestOnePercent + " fps; worst single frame " + worstFrameMs
+                        + " ms; most frames slower than 33 ms in one summary: "
+                        + String.format(Locale.US, "%.1f", mostOver33) + "%");
+                lines.add("Worst summary: " + worstFramesLine);
+                if (!lastFramesLine.equals(worstFramesLine)) lines.add("Last summary: " + lastFramesLine);
+            } else if (boostSeen && !frameHookSeen) {
+                lines.add("Frame times: the Boost mod is in this log but wrote no frame time summary (the world was not "
+                        + "joined for 30 s, or the mod is older than 1.3)");
             }
             if (refreshLowered > 0) {
                 lines.add("Screen refresh rate: the system lowered it " + refreshLowered

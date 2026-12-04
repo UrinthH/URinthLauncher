@@ -57,6 +57,13 @@ public final class Governor {
     /** Calm for this long at a raised level (at or above the target) and a lower level is tried anyway. */
     static final long PROBE_AFTER_MS = 20_000;
     static final long PROBE_MAX_MS = 300_000;
+    /**
+     * Short readings (a quarter of a second each, from {@link FrameMeter}) that must be bad in a row before they are
+     * acted on: one stray slow frame or a single memory pause is not a crowd.
+     */
+    static final int FAST_WINDOWS = 2;
+    /** At least this long between two changes made on short readings (the once-a-second path keeps its own cooldown). */
+    static final long FAST_COOLDOWN_MS = 1_500;
 
     private enum Judging { NONE, RAISE, LOWER }
 
@@ -72,6 +79,11 @@ public final class Governor {
 
     private final int[] recent = new int[3];
     private int recentCount;
+
+    private final int[] fastRecent = new int[FAST_WINDOWS];
+    private int fastRecentCount;
+    private int fastSevereCount;
+    private int fastCrashCount;
 
     private Judging judging = Judging.NONE;
     private int skipLeft;
@@ -122,6 +134,7 @@ public final class Governor {
         headroomCount = 0;
         calmSince = -1;
         judging = Judging.NONE;
+        clearFast();
     }
 
     /** Back to level 0 with everything forgotten (leaving the world, switching mode). */
@@ -132,6 +145,7 @@ public final class Governor {
         headroomCount = 0;
         calmSince = -1;
         recentCount = 0;
+        clearFast();
         judging = Judging.NONE;
         raiseLockedUntil = 0;
         raiseLockMs = FUTILE_LOCK_MS;
@@ -192,6 +206,65 @@ public final class Governor {
             boolean longCalm = calmSince >= 0 && nowMs - calmSince >= probeBackoffMs;
             if (evidence || longCalm) lower(nowMs, evidence);
         }
+    }
+
+    /**
+     * One short reading, about four times a second (see {@link FrameMeter}). It only ever reacts to a collapse, and only
+     * after {@value #FAST_WINDOWS} bad readings in a row (half a second): the once-a-second {@link #sample} would
+     * take two to four seconds to get there. Two readings below {@link #CRASH_FACTOR} of the target go straight to the
+     * top level; two below {@link #SEVERE_FACTOR} raise one level. It never judges and never lowers: the once-a-second
+     * path does both, from the frame rate the game reports, and the baseline it compares with is the one measured
+     * here (the once-a-second readings still hold the good seconds from before the collapse).
+     *
+     * @param nowMs a clock in milliseconds that only goes forward
+     * @param fps the frames per second one short window held; zero or less is ignored
+     */
+    public void sampleFast(long nowMs, int fps) {
+        if (fps <= 0) return;
+        rememberFast(fps);
+        fastSevereCount = fps < target * SEVERE_FACTOR ? fastSevereCount + 1 : 0;
+        fastCrashCount = fps < target * CRASH_FACTOR ? fastCrashCount + 1 : 0;
+
+        if (judging != Judging.NONE) {
+            // A raise is being measured and the collapse goes on: do not wait for the verdict.
+            if (judging == Judging.RAISE && level < BoostLevel.MAX && fastCrashCount >= FAST_WINDOWS) {
+                escalate(nowMs, (int) Math.round(meanFast()));
+            }
+            return;
+        }
+        if (level >= BoostLevel.MAX || nowMs < raiseLockedUntil || nowMs - lastChangeAt < FAST_COOLDOWN_MS) return;
+
+        boolean crash = fastCrashCount >= FAST_WINDOWS;
+        if (crash || fastSevereCount >= FAST_WINDOWS) {
+            baseline = Math.min(meanFast(), fps);
+            judgedFrom = level;
+            level = crash ? BoostLevel.MAX : level + 1;
+            startJudging(Judging.RAISE, nowMs);
+            note = "fps fell to " + Math.round(meanFast()) + " (aim " + target + ") within half a second: "
+                    + (crash ? "going straight to " : "trying ") + BoostLevel.name(level);
+        }
+    }
+
+    private void rememberFast(int fps) {
+        if (fastRecentCount < fastRecent.length) {
+            fastRecent[fastRecentCount++] = fps;
+        } else {
+            System.arraycopy(fastRecent, 1, fastRecent, 0, fastRecent.length - 1);
+            fastRecent[fastRecent.length - 1] = fps;
+        }
+    }
+
+    private double meanFast() {
+        if (fastRecentCount == 0) return 1;
+        double sum = 0;
+        for (int i = 0; i < fastRecentCount; i++) sum += fastRecent[i];
+        return sum / fastRecentCount;
+    }
+
+    private void clearFast() {
+        fastRecentCount = 0;
+        fastSevereCount = 0;
+        fastCrashCount = 0;
     }
 
     /** True when the last two samples were both a crash (the one just taken is already remembered). */

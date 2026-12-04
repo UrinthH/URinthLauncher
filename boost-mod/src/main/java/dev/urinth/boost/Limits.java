@@ -30,6 +30,8 @@ public final class Limits {
     public final double standDistSq;
     /** Mobs (not players) farther away are not drawn (squared). */
     public final double mobDistSq;
+    /** Display entities (the floating texts, items and blocks that servers use for holograms and models) farther away. */
+    public final double displayDistSq;
     /** Name tags of entities farther away are not drawn (squared). */
     public final double nameTagDistSq;
     /** Armor, held items, capes and the like of living things farther away are not drawn (squared). */
@@ -38,13 +40,14 @@ public final class Limits {
     public final int maxPlayers;
 
     private Limits(int level, int particlesPerTick, double particles, double items, double stands, double mobs,
-                   double nameTags, double layers, int players) {
+                   double displays, double nameTags, double layers, int players) {
         this.level = level;
         this.particlesPerTick = particlesPerTick;
         this.particleDistSq = square(particles);
         this.itemDistSq = square(items);
         this.standDistSq = square(stands);
         this.mobDistSq = square(mobs);
+        this.displayDistSq = square(displays);
         this.nameTagDistSq = square(nameTags);
         this.layerDistSq = square(layers);
         this.maxPlayers = players;
@@ -55,11 +58,11 @@ public final class Limits {
     }
 
     private static final Limits[] TABLE = {
-        // Distances in blocks.    level  particles/tick  particles  items  stands  mobs  names  layers  players
-        new Limits(0, UNLIMITED, INF, INF, INF, INF, INF, INF, UNLIMITED),
-        new Limits(1, 300, 48, 40, 48, INF, 56, INF, UNLIMITED),
-        new Limits(2, 120, 32, 24, 32, 48, 40, 40, 40),
-        new Limits(3, 48, 20, 14, 24, 32, 28, 22, 20),
+        // Distances in blocks.    level  particles/tick  particles  items  stands  mobs  displays  names  layers  players
+        new Limits(0, UNLIMITED, INF, INF, INF, INF, INF, INF, INF, UNLIMITED),
+        new Limits(1, 300, 48, 40, 48, INF, INF, 56, INF, UNLIMITED),
+        new Limits(2, 120, 32, 24, 32, 48, 40, 40, 40, 40),
+        new Limits(3, 48, 20, 14, 24, 32, 24, 28, 22, 20),
     };
 
     public static Limits forLevel(int level) {

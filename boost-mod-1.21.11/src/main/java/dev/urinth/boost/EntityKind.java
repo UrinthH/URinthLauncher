@@ -10,5 +10,7 @@ public enum EntityKind {
     ITEM,
     ARMOR_STAND,
     /** A mob that is not a player. */
-    MOB
+    MOB,
+    /** A display entity: the floating text, item or block that servers use for holograms, signs and custom models. */
+    DISPLAY
 }

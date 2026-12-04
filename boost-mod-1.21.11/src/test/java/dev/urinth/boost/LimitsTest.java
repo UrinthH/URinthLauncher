@@ -14,6 +14,7 @@ public class LimitsTest {
         assertTrue(Double.isInfinite(l.itemDistSq));
         assertTrue(Double.isInfinite(l.standDistSq));
         assertTrue(Double.isInfinite(l.mobDistSq));
+        assertTrue(Double.isInfinite(l.displayDistSq));
         assertTrue(Double.isInfinite(l.nameTagDistSq));
         assertTrue(Double.isInfinite(l.layerDistSq));
     }
@@ -30,6 +31,7 @@ public class LimitsTest {
             assertTrue(l.itemDistSq <= lower.itemDistSq);
             assertTrue(l.standDistSq <= lower.standDistSq);
             assertTrue(l.mobDistSq <= lower.mobDistSq);
+            assertTrue(l.displayDistSq <= lower.displayDistSq);
             assertTrue(l.nameTagDistSq <= lower.nameTagDistSq);
             assertTrue(l.layerDistSq <= lower.layerDistSq);
         }
@@ -56,6 +58,7 @@ public class LimitsTest {
             Limits l = Limits.forLevel(level);
             assertTrue(Limits.blocks(l.itemDistSq) <= 64);
             assertTrue(Limits.blocks(l.standDistSq) <= 64);
+            assertTrue(Limits.blocks(l.displayDistSq) <= 64 || Double.isInfinite(l.displayDistSq));
             assertTrue(Limits.blocks(l.nameTagDistSq) <= 64);
             assertTrue(Limits.blocks(l.particleDistSq) <= 64);
         }

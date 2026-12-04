@@ -34,6 +34,13 @@ public final class BoostText {
         } else {
             lines.add(fps);
         }
+        lines.add(runtime.frameHookLive()
+                ? "Every frame is timed, so a collapse of the frame rate is answered in about half a second."
+                : "Frame by frame timing is not active in this game, so the frame rate is read once a second.");
+        String summary = runtime.lastFrameLine();
+        if (summary.startsWith(FrameLog.TAG)) {
+            lines.add("Last 30 seconds: " + summary.substring(FrameLog.TAG.length()));
+        }
         lines.add(describe(runtime.limits()));
         lines.add(playersLine(runtime));
         lines.add(counts(runtime.stats()));
@@ -61,6 +68,7 @@ public final class BoostText {
         add(parts, "dropped items beyond ", limits.itemDistSq);
         add(parts, "armor stands beyond ", limits.standDistSq);
         add(parts, "small mobs beyond ", limits.mobDistSq);
+        add(parts, "floating texts, items and blocks (display entities) beyond ", limits.displayDistSq);
         add(parts, "name tags beyond ", limits.nameTagDistSq);
         add(parts, "armor and held items of far players and mobs beyond ", limits.layerDistSq);
         return "Taking away: " + String.join("; ", parts) + ".";

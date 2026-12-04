@@ -15,6 +15,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.Mob;
@@ -76,8 +77,8 @@ public final class BoostGame {
             // no memory numbers in the lag report; everything else works
         }
         LOGGER.info("[URinth Boost] mode {}, aiming for {} fps{}{}, other players {}. Hooks: new particles, far "
-                + "items/stands/small mobs, name tags, armor of far players, the farthest players in a crowd. "
-                + "Type /uboost in the game for the state.", settings.mode.word(), settings.targetFps,
+                + "items/stands/small mobs/displays, name tags, armor of far players, the farthest players in a crowd, "
+                + "frame by frame timing. Type /uboost in the game for the state.", settings.mode.word(), settings.targetFps,
                 screenHz > 0 ? " (screen " + screenHz + " Hz)" : "",
                 settings.upgraded ? ", moved from the first version's 75 to follow the screen" : "",
                 BoostConfig.playersWord(settings.players));
@@ -154,10 +155,30 @@ public final class BoostGame {
         if (r != null) r.newTick();
     }
 
+    /**
+     * The start of every frame (see MinecraftFrameMixin): feeds the frame by frame meter, which lets Boost react to a
+     * collapse in about half a second. Takes a few nanoseconds; when it fails the mod switches itself off, as for
+     * every other hook.
+     */
+    public static void frame() {
+        BoostRuntime r = runtime;
+        if (r == null) return;
+        try {
+            r.frame(System.nanoTime());
+        } catch (Throwable error) {
+            fail(r, "the frame hook", error);
+        }
+    }
+
     static void endTick(Minecraft minecraft) {
         BoostRuntime r = runtime;
         if (r == null) return;
         try {
+            if (r.takeFrameHookNews()) {
+                LOGGER.info("[URinth Boost] frame by frame timing is on: a collapse of the frame rate is answered within "
+                        + "about half a second, and a summary of the frame times is written every 30 seconds in a world "
+                        + "(lines that start with {}).", FrameLog.TAG.trim());
+            }
             boolean inWorld = minecraft.level != null && minecraft.player != null;
             r.tick(System.nanoTime() / 1_000_000L, minecraft.getFps(), inWorld);
             rankPlayers(minecraft, r);
@@ -308,6 +329,7 @@ public final class BoostGame {
         if (entity instanceof Player) return EntityKind.KEEP;
         if (entity instanceof ItemEntity || entity instanceof ExperienceOrb) return EntityKind.ITEM;
         if (entity instanceof ArmorStand) return EntityKind.ARMOR_STAND;
+        if (entity instanceof Display) return EntityKind.DISPLAY;
         if (entity instanceof Mob && entity.getBbWidth() < SMALL_MOB_WIDTH && entity.getBbHeight() < SMALL_MOB_HEIGHT) {
             return EntityKind.MOB;
         }

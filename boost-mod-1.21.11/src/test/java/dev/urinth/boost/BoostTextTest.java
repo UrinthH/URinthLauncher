@@ -48,6 +48,13 @@ public class BoostTextTest {
     }
 
     @Test
+    public void displayEntitiesAreNamedOnlyWhereTheyAreLimited() {
+        assertFalse(BoostText.describe(Limits.forLevel(1)).contains("display entities"));
+        assertTrue(BoostText.describe(Limits.forLevel(2)).contains("(display entities) beyond 40 blocks"));
+        assertTrue(BoostText.describe(Limits.forLevel(3)).contains("(display entities) beyond 24 blocks"));
+    }
+
+    @Test
     public void aSwitchedOffModSaysWhy() {
         BoostRuntime runtime = new BoostRuntime(BoostMode.MAX, 50);
         runtime.disable("the entity hook failed: boom");
