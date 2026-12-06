@@ -20,14 +20,7 @@ public class LaunchFingerprintTest {
         prefs.put("allocation", 2048);
         prefs.put("javaArgs", "-XX:+UseG1GC");
         prefs.put("renderer", "opengles3_ltw");
-        prefs.put("performanceMode", true);
         return prefs;
-    }
-
-    private static Object anotherValue(AdvancedPerformance.Spec spec) {
-        if (spec.isSwitch) return Boolean.valueOf(!"true".equals(spec.defaultValue));
-        for (String value : spec.values) if (!value.equals(spec.defaultValue)) return value;
-        throw new AssertionError(spec.key + " offers one value only");
     }
 
     @Test
@@ -45,20 +38,20 @@ public class LaunchFingerprintTest {
         assertTrue(LaunchFingerprint.of(stored()).differences(LaunchFingerprint.of(other)).isEmpty());
     }
 
-    /** For every tracked setting outside the Advanced and MobileGlues tables, a value that differs from stored(). */
-    private static final Object[][] OTHER_CHANGES = {
-            {"allocation", 4096}, {"javaArgs", "-Xmn128m"}, {"renderer", "vulkan_zink"}, {"performanceMode", false},
-            {"perfMobileGlues", false}, {"sustainedPerformance", true}, {"bigCoreAffinity", true},
+    /** For every tracked setting, a value that differs from stored(). */
+    private static final Object[][] CHANGES = {
+            {"allocation", 4096}, {"javaArgs", "-Xmn128m"}, {"renderer", "vulkan_zink"},
+            {"sustainedPerformance", true}, {"bigCoreAffinity", true},
             {"alternate_surface", true}, {"force_vsync", true}, {"use_angle", true}, {"resolutionRatio", 60},
             {"java_sandbox", false}, {"zinkPreferSystemDriver", true}, {"freedrenoSysmem", true},
             {"ubwcWorkaround", true}, {"alsoftForceOpenSL", true},
     };
 
     @Test
-    public void everyTrackedSettingOutsideTheTablesChangesIt() {
+    public void everyTrackedSettingChangesIt() {
         LaunchFingerprint before = LaunchFingerprint.of(stored());
         List<String> covered = new java.util.ArrayList<>();
-        for (Object[] change : OTHER_CHANGES) {
+        for (Object[] change : CHANGES) {
             String key = (String) change[0];
             covered.add(key);
             Map<String, Object> changed = stored();
@@ -66,50 +59,27 @@ public class LaunchFingerprintTest {
             assertEquals(key, Collections.singletonList(key), before.differences(LaunchFingerprint.of(changed)));
         }
         // A setting added to the class without a row here would go untested.
-        List<String> outsideTheTables = new java.util.ArrayList<>(LaunchFingerprint.trackedKeys());
-        outsideTheTables.removeAll(AdvancedPerformance.allKeys());
-        outsideTheTables.remove(LaunchFingerprint.KEY_MOBILEGLUES);
-        assertEquals(new java.util.TreeSet<>(outsideTheTables), new java.util.TreeSet<>(covered));
+        assertEquals(new java.util.TreeSet<>(LaunchFingerprint.trackedKeys()), new java.util.TreeSet<>(covered));
     }
 
     @Test
-    public void everyAdvancedOptionChangesIt() {
-        LaunchFingerprint before = LaunchFingerprint.of(stored());
-        for (AdvancedPerformance.Spec[] table : new AdvancedPerformance.Spec[][] {
-                AdvancedPerformance.PERFORMANCE_SPECS, AdvancedPerformance.ANTI_CRASH_SPECS}) {
-            for (AdvancedPerformance.Spec spec : table) {
-                Map<String, Object> changed = stored();
-                changed.put(spec.key, anotherValue(spec));
-                assertEquals(spec.key, Collections.singletonList(spec.key),
-                        before.differences(LaunchFingerprint.of(changed)));
-            }
-        }
+    public void theFixedPerformanceProfileIsNotPartOfIt() {
+        // The profile is the same for every launch of a build, and the settings it replaced are no longer read.
+        Map<String, Object> retired = stored();
+        retired.put("performanceMode", false);
+        retired.put("perfMobileGlues", false);
+        retired.put(AdvancedPerformance.KEY_GC, "serial");
+        retired.put("mgFsr1", "3");
+        assertTrue(LaunchFingerprint.of(stored()).differences(LaunchFingerprint.of(retired)).isEmpty());
     }
 
     @Test
-    public void aMobileGluesOptionChangesIt() {
-        Map<String, Object> changed = stored();
-        changed.put("mgFsr1", "3");
-        List<String> differences = LaunchFingerprint.of(stored()).differences(LaunchFingerprint.of(changed));
-        assertEquals(Collections.singletonList(LaunchFingerprint.KEY_MOBILEGLUES), differences);
-    }
-
-    @Test
-    public void anOptionThatWasNeverTouchedAndOneSetToItsDefaultAreTheSame() {
+    public void aSettingThatWasNeverStoredAndOneSetToItsDefaultAreTheSame() {
         Map<String, Object> explicit = stored();
-        for (Map.Entry<String, Object> entry : AdvancedPerformance.defaultValues().entrySet()) {
-            explicit.put(entry.getKey(), entry.getValue());
-        }
-        explicit.put("mgFsr1", "0");
+        explicit.put("javaArgs", "-XX:+UseG1GC");
+        explicit.put("bigCoreAffinity", false);
+        explicit.put("java_sandbox", true);
         assertTrue(LaunchFingerprint.of(stored()).differences(LaunchFingerprint.of(explicit)).isEmpty());
-    }
-
-    @Test
-    public void aValueTheScreenNeverOffersCountsAsTheDefaultBecauseThatIsWhatTheGameGets() {
-        Map<String, Object> damaged = stored();
-        damaged.put(AdvancedPerformance.KEY_GC, "no-such-collector");
-        damaged.put(AdvancedPerformance.KEY_IPV4, 42);
-        assertTrue(LaunchFingerprint.of(stored()).differences(LaunchFingerprint.of(damaged)).isEmpty());
     }
 
     @Test
@@ -143,7 +113,7 @@ public class LaunchFingerprintTest {
         LaunchFingerprint partial = LaunchFingerprint.decode("allocation=2048\n");
         assertNotNull(partial);
         assertFalse(full.differences(partial).isEmpty());
-        assertTrue(full.differences(null).size() > 20);
+        assertTrue(full.differences(null).size() >= 10);
     }
 
     @Test
@@ -151,17 +121,14 @@ public class LaunchFingerprintTest {
         assertEquals(LaunchFingerprint.Group.MEMORY, LaunchFingerprint.groupOf("allocation"));
         assertEquals(LaunchFingerprint.Group.JAVA_ARGUMENTS, LaunchFingerprint.groupOf("javaArgs"));
         assertEquals(LaunchFingerprint.Group.RENDERER, LaunchFingerprint.groupOf("renderer"));
-        assertEquals(LaunchFingerprint.Group.PERFORMANCE_MODE, LaunchFingerprint.groupOf("performanceMode"));
-        assertEquals(LaunchFingerprint.Group.ADVANCED, LaunchFingerprint.groupOf(AdvancedPerformance.KEY_GC));
-        assertEquals(LaunchFingerprint.Group.ADVANCED, LaunchFingerprint.groupOf("bigCoreAffinity"));
-        assertEquals(LaunchFingerprint.Group.MOBILEGLUES, LaunchFingerprint.groupOf(LaunchFingerprint.KEY_MOBILEGLUES));
+        assertEquals(LaunchFingerprint.Group.PERFORMANCE, LaunchFingerprint.groupOf("sustainedPerformance"));
+        assertEquals(LaunchFingerprint.Group.PERFORMANCE, LaunchFingerprint.groupOf("bigCoreAffinity"));
         assertEquals(LaunchFingerprint.Group.OTHER, LaunchFingerprint.groupOf("force_vsync"));
         assertEquals(LaunchFingerprint.Group.OTHER, LaunchFingerprint.groupOf("somethingNew"));
         assertEquals(LaunchFingerprint.Group.OTHER, LaunchFingerprint.groupOf(null));
-        assertEquals(Arrays.asList(LaunchFingerprint.Group.MEMORY, LaunchFingerprint.Group.ADVANCED,
-                        LaunchFingerprint.Group.MOBILEGLUES),
-                LaunchFingerprint.groups(Arrays.asList(LaunchFingerprint.KEY_MOBILEGLUES, AdvancedPerformance.KEY_JIT,
-                        "allocation", AdvancedPerformance.KEY_GC)));
+        assertEquals(Arrays.asList(LaunchFingerprint.Group.MEMORY, LaunchFingerprint.Group.RENDERER,
+                        LaunchFingerprint.Group.PERFORMANCE),
+                LaunchFingerprint.groups(Arrays.asList("bigCoreAffinity", "renderer", "allocation")));
         assertTrue(LaunchFingerprint.groups(null).isEmpty());
     }
 

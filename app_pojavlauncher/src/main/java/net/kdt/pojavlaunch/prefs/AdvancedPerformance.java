@@ -8,17 +8,17 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The options of the "Advanced settings" screen, which is only shown while Performance Mode is on.
- * Plain Java with no Android code in it, so the table and the rules around it are tested on a plain JVM.
+ * The performance options the launcher applies to a game: the table of what exists, the values each one
+ * accepts, and the rules around reading them. Plain Java with no Android code in it, so it is tested on a
+ * plain JVM.
  *
  * Every option here has one job in the launcher and nothing else: the JVM options become Java flags in
  * {@code AdvancedJvmArguments}, the rest are read by the game screen (heat watch, refresh rate, helper
- * threads, Game State hint, log lines) or by the Anti Crash guard. A unit test lists the keys the screen
- * uses and the values it offers and compares them with this table, so a row cannot exist without a
- * matching entry here, and an entry cannot be offered without a way to change it.
+ * threads, Game State hint, log lines) or by the Anti Crash guard.
  *
- * "auto" always means what Performance Mode did before these options existed, so a player who never opens
- * the screen gets the same game as before.
+ * The player no longer picks any of them: {@link PerformanceProfile} holds the one set of values every game
+ * is started with, and nothing is read from the stored preferences. "auto" means what Performance Mode does
+ * by itself.
  */
 public final class AdvancedPerformance {
     /** The value of a choice that leaves the decision to Performance Mode. */
@@ -166,7 +166,7 @@ public final class AdvancedPerformance {
         return new AdvancedPerformance(values);
     }
 
-    /** Key to default (a Boolean for a switch, a String for a choice), for the screen's reset action. */
+    /** Key to default (a Boolean for a switch, a String for a choice). */
     public static Map<String, Object> defaultValues() {
         Map<String, Object> defaults = new LinkedHashMap<>();
         for (Spec spec : BY_KEY.values()) {

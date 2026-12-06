@@ -47,7 +47,6 @@ import net.kdt.pojavlaunch.lifecycle.ContextAwareDoneListener;
 import net.kdt.pojavlaunch.game.LaunchTransition;
 import net.kdt.pojavlaunch.lifecycle.ContextExecutor;
 import net.kdt.pojavlaunch.modloaders.modpacks.imagecache.IconCacheJanitor;
-import net.kdt.pojavlaunch.prefs.AdvancedPresetStore;
 import net.kdt.pojavlaunch.prefs.LaunchFingerprint;
 import net.kdt.pojavlaunch.prefs.LauncherPreferences;
 import net.kdt.pojavlaunch.prefs.screens.LauncherPreferenceFragment;
@@ -112,11 +111,6 @@ public class LauncherActivity extends BaseActivity {
 
         String normalizedVersionId = MoJsonExtras.normalizeVersionId(selectedInstance.versionId);
         JVersionList.Version mcVersion = MoJsonExtras.getListedVersion(normalizedVersionId);
-        // The quick setup the player picked on the Advanced screen is what the game gets: if something rewrote its
-        // options since, they are written again (and on disk) before the game process reads them.
-        if(AdvancedPresetStore.heal(LauncherPreferences.DEFAULT_PREF)) {
-            LauncherPreferences.loadPreferences(getApplicationContext());
-        }
         // The game keeps running in the background after the player leaves it, and Play would bring that same game
         // back with the settings it was started with. If settings were changed since then, ask first.
         RunningGame.Check running = RunningGame.check(this);
@@ -170,7 +164,7 @@ public class LauncherActivity extends BaseActivity {
         });
     }
 
-    /** "Memory (RAM), Advanced settings": which kinds of settings differ from what the running game started with. */
+    /** "Memory (RAM), Renderer": which kinds of settings differ from what the running game started with. */
     private String describeChangedSettings(RunningGame.Check running) {
         StringBuilder names = new StringBuilder();
         for(LaunchFingerprint.Group group : running.changed) {
@@ -179,9 +173,7 @@ public class LauncherActivity extends BaseActivity {
                 case MEMORY: name = R.string.urinth_restart_group_memory; break;
                 case JAVA_ARGUMENTS: name = R.string.urinth_restart_group_java_args; break;
                 case RENDERER: name = R.string.urinth_restart_group_renderer; break;
-                case PERFORMANCE_MODE: name = R.string.urinth_restart_group_performance_mode; break;
-                case ADVANCED: name = R.string.urinth_restart_group_advanced; break;
-                case MOBILEGLUES: name = R.string.urinth_restart_group_mobileglues; break;
+                case PERFORMANCE: name = R.string.urinth_restart_group_performance; break;
                 default: name = R.string.urinth_restart_group_other; break;
             }
             if(names.length() > 0) names.append(", ");
@@ -246,10 +238,6 @@ public class LauncherActivity extends BaseActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // A quick setup that was picked keeps its options even if another process wrote an older copy of the settings.
-        if(AdvancedPresetStore.heal(LauncherPreferences.DEFAULT_PREF)) {
-            LauncherPreferences.loadPreferences(getApplicationContext());
-        }
         applyImmersiveFullscreen();
         setContentView(R.layout.activity_pojav_launcher);
         MoJsonDownloader.prepareSubstitutionMap(getAssets());

@@ -52,7 +52,6 @@ import net.kdt.pojavlaunch.prefs.CustomSeekBarPreference;
 import net.kdt.pojavlaunch.progresskeeper.ProgressKeeper;
 import net.kdt.pojavlaunch.tasks.DataMigrator;
 import net.kdt.pojavlaunch.game.renderer.GraphicsApi;
-import net.kdt.pojavlaunch.game.renderer.MobileGluesConfig;
 import net.kdt.pojavlaunch.game.renderer.RendererApiPolicy;
 import net.kdt.pojavlaunch.game.renderer.PerformanceMobileGluesGuard;
 import net.kdt.pojavlaunch.game.renderer.RendererCache;
@@ -121,7 +120,6 @@ public class LauncherPreferenceFragment extends PreferenceFragmentCompat impleme
         addPreferencesFromResource(allSettingsPage ? R.xml.pref_all_settings : R.xml.pref_main);
         if (allSettingsPage) {
             setupAllSettings();
-            setupMobileGlues();
         }
         setupNotificationRequestPreference();
         // The title and state chips on top of the full settings list (it sorts before every other row).
@@ -232,11 +230,6 @@ public class LauncherPreferenceFragment extends PreferenceFragmentCompat impleme
                 .setOnPreferenceChangeListener((p, value) -> acceptRendererChoice(String.valueOf(value)));
         mApiPreference = requirePreference("graphics_api", GraphicsApiPreference.class);
         mApiPreference.setListener(this::onGraphicsApiTapped);
-        // Performance Mode has its own rules (it also moves the renderer), so it goes through LauncherPreferences.
-        requirePreference("performanceMode", SwitchPreferenceCompat.class).setOnPreferenceChangeListener((p, value) -> {
-            LauncherPreferences.setPerformanceMode(Boolean.TRUE.equals(value));
-            return true;
-        });
         requirePreference("perf_mobileglues_get").setOnPreferenceClickListener(p -> {
             Tools.openURL(getLauncherActivity(), MOBILEGLUES_RELEASES_URL);
             return true;
@@ -336,99 +329,28 @@ public class LauncherPreferenceFragment extends PreferenceFragmentCompat impleme
         return (Architecture.is32BitsDevice() || deviceRam < 2048) ? Math.min(1024, deviceRam) : deviceRam - (deviceRam < 3064 ? 800 : 1024);
     }
 
-    /**
-     * The MobileGlues category. Each list shows what it is set to and what it does, the typed multi-draw
-     * orders are cleaned the way MobileGlues reads them, and the last row puts everything back to the
-     * defaults. The values themselves are written into MobileGlues' config file at launch
-     * (MobileGluesLaunch). Also used by the Advanced settings screen, which shows the same rows.
-     */
-    protected void setupMobileGlues() {
-        describeList(MobileGluesConfig.KEY_GL_VERSION, R.string.urinth_mg_gl_desc);
-        describeList(MobileGluesConfig.KEY_ANGLE, R.string.urinth_mg_angle_desc);
-        describeList(MobileGluesConfig.KEY_NO_ERROR, R.string.urinth_mg_noerror_desc);
-        describeList(MobileGluesConfig.KEY_GLSL_CACHE_MB, R.string.urinth_mg_cache_desc);
-        describeList(MobileGluesConfig.KEY_ANGLE_DEPTH_FIX, R.string.urinth_mg_depthfix_desc);
-        describeList(MobileGluesConfig.KEY_FSR1, R.string.urinth_mg_fsr_desc);
-        for (int i = 0; i < MobileGluesConfig.ORDER_KEYS.length; i++) {
-            describeOrder(MobileGluesConfig.ORDER_KEYS[i], i == 0);
-        }
-        requirePreference("mg_reset").setOnPreferenceClickListener(p -> {
-            new AlertDialog.Builder(requireContext())
-                    .setTitle(R.string.urinth_mg_reset_title)
-                    .setMessage(R.string.urinth_mg_reset_confirm)
-                    .setPositiveButton(android.R.string.ok, (d, w) -> resetMobileGlues())
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
-            return true;
-        });
-    }
-
-    /** A list row whose summary is the chosen entry followed by what the setting does. */
-    protected void describeList(String key, int descriptionRes) {
-        ListPreference list = requirePreference(key, ListPreference.class);
-        final String description = getString(descriptionRes);
-        list.setSummaryProvider((Preference.SummaryProvider<ListPreference>) p -> {
-            CharSequence entry = p.getEntry();
-            return entry == null ? description : entry + "\n" + description;
-        });
-    }
-
-    /** A typed draw-method order: its summary shows the order (or that it is automatic), and what is typed is cleaned. */
-    protected void describeOrder(String key, boolean global) {
-        EditTextPreference order = requirePreference(key, EditTextPreference.class);
-        final String empty = getString(global ? R.string.urinth_mg_order_auto : R.string.urinth_mg_order_inherit);
-        order.setSummaryProvider((Preference.SummaryProvider<EditTextPreference>) p ->
-                TextUtils.isEmpty(p.getText()) ? empty : p.getText());
-        order.setOnPreferenceChangeListener((p, value) -> {
-            String typed = String.valueOf(value);
-            MobileGluesConfig.Order cleaned = MobileGluesConfig.cleanOrder(typed, global);
-            if (!cleaned.ignored.isEmpty()) {
-                Toast.makeText(requireContext(), getString(R.string.urinth_mg_order_ignored,
-                        TextUtils.join(", ", cleaned.ignored)), Toast.LENGTH_LONG).show();
-            }
-            if (cleaned.text.equals(typed)) return true;
-            // Keep what MobileGlues will really read, not what was typed.
-            ((EditTextPreference) p).setText(cleaned.text);
-            return false;
-        });
-    }
-
-    protected void resetMobileGlues() {
-        for (java.util.Map.Entry<String, Object> entry : MobileGluesConfig.defaultValues().entrySet()) {
-            Preference preference = findPreference(entry.getKey());
-            Object value = entry.getValue();
-            if (preference instanceof ListPreference) {
-                ((ListPreference) preference).setValue((String) value);
-            } else if (preference instanceof SwitchPreferenceCompat) {
-                ((SwitchPreferenceCompat) preference).setChecked((Boolean) value);
-            } else if (preference instanceof EditTextPreference) {
-                ((EditTextPreference) preference).setText((String) value);
-            }
-        }
-        Toast.makeText(requireContext(), R.string.urinth_mg_reset_done, Toast.LENGTH_SHORT).show();
-    }
-
     /** The official MobileGlues releases page; the plugin app for launchers like this one is the APK there. */
     private static final String MOBILEGLUES_RELEASES_URL = "https://github.com/MobileGL-Dev/MobileGlues-release/releases/latest";
 
     /**
-     * The "MobileGlues in Performance Mode" switch says what the next launch will really use, and
-     * the "Get the plugin" row is only there while the plugin app is missing.
+     * The Performance row says what the next launch will really use, and the "Get the plugin" row is only
+     * there while the plugin app is missing. Neither is a switch: Performance Mode and MobileGlues are
+     * always on (see PerformanceProfile), so this only reports.
      */
     private void refreshMobileGluesRows(Context context) {
-        SwitchPreferenceCompat toggle = findPreference("perfMobileGlues");
+        Preference status = findPreference("performance_status");
         Preference get = findPreference("perf_mobileglues_get");
-        if (toggle == null) return;
+        if (status == null) return;
         boolean usable = RendererCache.isMobileGluesUsable(context);
         // A launch that used MobileGlues and then stopped with an error soon after starting holds the swap
-        // back (PerformanceMobileGluesGuard); the row says so until the switch is turned off and on.
-        boolean failed = LauncherPreferences.PREF_PERF_MOBILEGLUES && usable
-                && PerformanceMobileGluesGuard.lastSwapFailed(context);
-        int summary = !LauncherPreferences.PREF_PERF_MOBILEGLUES ? R.string.urinth_set_perf_mg_off
+        // back for a while (PerformanceMobileGluesGuard); the row says so.
+        boolean failed = usable && PerformanceMobileGluesGuard.lastSwapFailed(context);
+        // MobileGlues is an OpenGL renderer: with Vulkan selected the game uses Zink, and the row says that.
+        boolean vulkan = RendererApiPolicy.isVulkan(LauncherPreferences.PREF_RENDERER);
+        status.setSummary(vulkan ? R.string.urinth_set_perf_vulkan
                 : failed ? R.string.urinth_set_perf_mg_failed
-                : usable ? R.string.urinth_set_perf_mg_found : R.string.urinth_set_perf_mg_missing;
-        toggle.setSummary(summary);
-        if (get != null) get.setVisible(!usable);
+                : usable ? R.string.urinth_set_perf_mg_found : R.string.urinth_set_perf_mg_missing);
+        if (get != null) get.setVisible(!usable && !vulkan);
     }
 
     private void showMessage(int title, CharSequence message) {
@@ -478,8 +400,6 @@ public class LauncherPreferenceFragment extends PreferenceFragmentCompat impleme
         mApiPreference.setState(api, !vulkanUsable,
                 graphicsStatus(choices, api, current, vulkanHardware, vulkanUsable, vulkanLabel(pm)));
 
-        SwitchPreferenceCompat performance = findPreference("performanceMode");
-        if (performance != null) performance.setChecked(performanceMode);
         refreshMobileGluesRows(context);
 
         if (mHeader != null) {
@@ -487,7 +407,7 @@ public class LauncherPreferenceFragment extends PreferenceFragmentCompat impleme
                     getString(R.string.urinth_set_chip_graphics, RendererApiPolicy.shortName(choices.nameOf(current)),
                             getString(api == GraphicsApi.VULKAN ? R.string.urinth_set_api_vulkan : R.string.urinth_set_api_opengl)),
                     getString(R.string.urinth_set_chip_memory, LauncherPreferences.PREF_RAM_ALLOCATION),
-                    getString(performanceMode ? R.string.urinth_set_chip_perf_on : R.string.urinth_set_chip_perf_off));
+                    getString(R.string.urinth_set_chip_perf_on));
         }
     }
 
@@ -693,12 +613,8 @@ public class LauncherPreferenceFragment extends PreferenceFragmentCompat impleme
         if (context == null) return;
         LauncherPreferences.loadPreferences(context);
         if (mApiPreference == null || s == null) return;
-        // Turning the MobileGlues switch off or on gives it a fresh start after an error exit.
-        if ("perfMobileGlues".equals(s)) PerformanceMobileGluesGuard.clearFailure(context);
         switch (s) {
             case "renderer":
-            case "performanceMode":
-            case "perfMobileGlues":
             case "allocation":
                 refreshGraphicsState();
                 break;

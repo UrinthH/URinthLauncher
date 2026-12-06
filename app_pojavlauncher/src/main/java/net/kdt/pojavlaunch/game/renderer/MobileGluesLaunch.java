@@ -4,16 +4,16 @@ import android.content.Context;
 import android.util.Log;
 
 import net.kdt.pojavlaunch.Logger;
-import net.kdt.pojavlaunch.prefs.LauncherPreferences;
+import net.kdt.pojavlaunch.prefs.PerformanceProfile;
 
 import java.io.File;
 import java.util.Map;
 
 /**
- * Hands the player's MobileGlues settings to MobileGlues at launch: writes {@code config.json} into the
- * launcher's own folder ({@link MobileGluesFolder}) and sets {@code MG_DIR_PATH} to it. A launcher that sets
- * that variable is one MobileGlues treats as known, so it reads the file instead of forcing its built-in
- * defaults (see {@link MobileGluesConfig}).
+ * Hands the fixed MobileGlues settings ({@link PerformanceProfile#mobileGlues}) to MobileGlues at launch:
+ * writes {@code config.json} into the launcher's own folder ({@link MobileGluesFolder}) and sets
+ * {@code MG_DIR_PATH} to it. A launcher that sets that variable is one MobileGlues treats as known, so it
+ * reads the file instead of forcing its built-in defaults (see {@link MobileGluesConfig}).
  */
 public final class MobileGluesLaunch {
     private static final String TAG = "MobileGluesLaunch";
@@ -36,7 +36,7 @@ public final class MobileGluesLaunch {
      */
     public static void apply(Context context, Map<String, String> env) {
         try {
-            MobileGluesConfig config = MobileGluesConfig.fromMap(LauncherPreferences.DEFAULT_PREF.getAll());
+            MobileGluesConfig config = PerformanceProfile.mobileGlues();
             File dir = folder(context);
             if (dir == null) {
                 note("could not make a folder for MobileGlues settings, so MobileGlues uses its own defaults");

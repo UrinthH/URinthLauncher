@@ -332,15 +332,15 @@ public class GameRunner {
             }
         }
 
-        // Performance Mode stands for LTW; some players get a smoother game from MobileGlues, which
-        // comes from a separate plugin app. For this launch only, and only when everything allows it
-        // (see PerformanceMobileGlues), start with MobileGlues instead, and say in the log which
-        // renderer it is and why. The renderer chosen in Settings is left as it was.
+        // Performance Mode stands for LTW, and MobileGlues is the renderer the launcher prefers; it comes
+        // from a separate plugin app. For this launch only, and only when everything allows it (see
+        // PerformanceMobileGlues), start with MobileGlues instead, and say in the log which renderer it is
+        // and why. The renderer stored in Settings is left as it was.
         boolean swappedToMobileGlues = false;
         if (PerformanceMobileGlues.isCandidate(LauncherPreferences.PREF_PERFORMANCE_MODE,
-                LauncherPreferences.PREF_PERF_MOBILEGLUES, LauncherPreferences.PREF_SAFE_LAUNCH, renderer.tag())) {
+                LauncherPreferences.PREF_SAFE_LAUNCH, renderer.tag())) {
             PerformanceMobileGlues.Decision swap = PerformanceMobileGlues.decide(
-                    LauncherPreferences.PREF_PERFORMANCE_MODE, LauncherPreferences.PREF_PERF_MOBILEGLUES,
+                    LauncherPreferences.PREF_PERFORMANCE_MODE,
                     LauncherPreferences.PREF_SAFE_LAUNCH, renderer.tag(),
                     RendererCache.isMobileGluesUsable(activity), isMobileGluesSupportedVersion(versionInfo),
                     PerformanceMobileGluesGuard.lastSwapFailed(activity));

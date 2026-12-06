@@ -1,7 +1,5 @@
 package net.kdt.pojavlaunch.prefs;
 
-import net.kdt.pojavlaunch.game.renderer.MobileGluesConfig;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -22,19 +20,15 @@ import java.util.TreeSet;
  * running game is out of date and the player should be asked to restart it.
  *
  * Only settings that are read when the game starts are in it: the memory, the Java arguments, the renderer,
- * Performance Mode, the Advanced settings, the MobileGlues options and a few graphics options. The Advanced
- * and MobileGlues options are written the way the game receives them (a missing or damaged value counts as
- * its default), so a value that was never touched and one that was set to its default are the same thing.
- * Pure Java, no Android classes.
+ * the two heat and CPU switches and a few graphics options. The performance profile (Performance Mode, the
+ * garbage collector and memory options, MobileGlues) is the same for every launch of a launcher build, so it
+ * is not part of it. Pure Java, no Android classes.
  */
 public final class LaunchFingerprint {
     /** What a changed setting belongs to; the restart question names these, not the individual keys. */
     public enum Group {
-        MEMORY, JAVA_ARGUMENTS, RENDERER, PERFORMANCE_MODE, ADVANCED, MOBILEGLUES, OTHER
+        MEMORY, JAVA_ARGUMENTS, RENDERER, PERFORMANCE, OTHER
     }
-
-    /** The stand-in key for all the MobileGlues options: the settings file the game receives for them. */
-    public static final String KEY_MOBILEGLUES = "mobileGluesConfig";
 
     /** What a setting that depends on the phone and was never stored is written as. */
     private static final String UNSET = "-";
@@ -52,15 +46,13 @@ public final class LaunchFingerprint {
         }
     }
 
-    /** The settings outside the Advanced and MobileGlues tables that decide how the game starts. */
-    private static final Item[] OTHER_ITEMS = {
+    /** The settings that decide how the game starts. */
+    private static final Item[] ITEMS = {
             new Item("allocation", null, Group.MEMORY),
             new Item("javaArgs", "", Group.JAVA_ARGUMENTS),
             new Item("renderer", "opengles2", Group.RENDERER),
-            new Item("performanceMode", "true", Group.PERFORMANCE_MODE),
-            new Item("perfMobileGlues", "true", Group.PERFORMANCE_MODE),
-            new Item("sustainedPerformance", null, Group.ADVANCED),
-            new Item("bigCoreAffinity", "false", Group.ADVANCED),
+            new Item("sustainedPerformance", null, Group.PERFORMANCE),
+            new Item("bigCoreAffinity", "false", Group.PERFORMANCE),
             new Item("alternate_surface", null, Group.OTHER),
             new Item("force_vsync", null, Group.OTHER),
             new Item("use_angle", "false", Group.OTHER),
@@ -81,9 +73,7 @@ public final class LaunchFingerprint {
     /** The keys that are compared, for tests and for the restart question. */
     public static List<String> trackedKeys() {
         List<String> keys = new ArrayList<>();
-        for (Item item : OTHER_ITEMS) keys.add(item.key);
-        keys.addAll(AdvancedPerformance.allKeys());
-        keys.add(KEY_MOBILEGLUES);
+        for (Item item : ITEMS) keys.add(item.key);
         return keys;
     }
 
@@ -91,15 +81,9 @@ public final class LaunchFingerprint {
     public static LaunchFingerprint of(Map<String, ?> prefs) {
         Map<String, ?> source = prefs == null ? Collections.<String, Object>emptyMap() : prefs;
         Map<String, String> values = new TreeMap<>();
-        for (Item item : OTHER_ITEMS) {
+        for (Item item : ITEMS) {
             values.put(item.key, text(source.get(item.key), item.defaultText));
         }
-        AdvancedPerformance advanced = AdvancedPerformance.fromMap(source);
-        for (String key : AdvancedPerformance.allKeys()) {
-            AdvancedPerformance.Spec spec = AdvancedPerformance.specFor(key);
-            values.put(key, spec.isSwitch ? String.valueOf(advanced.on(key)) : advanced.choice(key));
-        }
-        values.put(KEY_MOBILEGLUES, MobileGluesConfig.fromMap(source).toJson());
         return new LaunchFingerprint(values);
     }
 
@@ -124,9 +108,7 @@ public final class LaunchFingerprint {
     /** What a key belongs to; a key this class does not know belongs to {@link Group#OTHER}. */
     public static Group groupOf(String key) {
         if (key == null) return Group.OTHER;
-        if (KEY_MOBILEGLUES.equals(key)) return Group.MOBILEGLUES;
-        if (AdvancedPerformance.specFor(key) != null) return Group.ADVANCED;
-        for (Item item : OTHER_ITEMS) if (item.key.equals(key)) return item.group;
+        for (Item item : ITEMS) if (item.key.equals(key)) return item.group;
         return Group.OTHER;
     }
 
@@ -158,7 +140,7 @@ public final class LaunchFingerprint {
         return values.isEmpty() ? null : new LaunchFingerprint(values);
     }
 
-    /** Keeps a value on one line: the Java arguments and the MobileGlues file are several lines long. */
+    /** Keeps a value on one line: the Java arguments can be several lines long. */
     private static String escape(String value) {
         StringBuilder out = new StringBuilder(value.length() + 8);
         for (int i = 0; i < value.length(); i++) {

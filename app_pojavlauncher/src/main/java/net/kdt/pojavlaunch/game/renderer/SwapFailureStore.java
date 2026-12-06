@@ -13,9 +13,10 @@ import java.nio.charset.StandardCharsets;
  *
  * <ul>
  *   <li>{@code mg_swap_started.txt}: when the launch in progress started with the Performance Mode swap;</li>
- *   <li>{@code mg_swap_failed.txt}: the launcher build that saw a swapped launch end the way
+ *   <li>{@code mg_swap_failed.txt}: when, and for which launcher build, a swapped launch ended the way
  *       {@link PerformanceMobileGlues#swapFailed} describes. It only counts for that same build, so an updated
- *       launcher tries MobileGlues again.</li>
+ *       launcher tries MobileGlues again, and only for {@link #HOLD_MS}: after that MobileGlues is tried again
+ *       on its own, because nothing in the launcher lets the player clear it by hand.</li>
  * </ul>
  * Everything here is a safety net: no method throws, and a file that cannot be read or written means "nothing
  * recorded".
@@ -24,6 +25,11 @@ final class SwapFailureStore {
     static final String STARTED_NAME = "mg_swap_started.txt";
     static final String FAILED_NAME = "mg_swap_failed.txt";
     private static final int MAX_BYTES = 256;
+    /**
+     * How long a recorded failure keeps MobileGlues out. A crash that came from a passing cause (memory the
+     * phone was short of, a mod that was just added) should not hold the better renderer back for good.
+     */
+    static final long HOLD_MS = 2L * 60L * 60L * 1000L;
 
     private SwapFailureStore() {}
 
@@ -52,29 +58,29 @@ final class SwapFailureStore {
             if (buildId == null || !PerformanceMobileGlues.swapFailed(startedAt, nowMs, exitCode, isSignal)) {
                 return false;
             }
-            write(new File(dir, FAILED_NAME), buildId);
+            write(new File(dir, FAILED_NAME), nowMs + "|" + buildId);
             return true;
         } catch (IOException | RuntimeException error) {
             return false;
         }
     }
 
-    /** Whether this same launcher build recorded a failure (a newer build tries MobileGlues again). */
-    static boolean lastSwapFailed(File dir, String buildId) {
+    /**
+     * Whether this same launcher build recorded a failure less than {@link #HOLD_MS} ago. A newer build tries
+     * MobileGlues again; so does a record in the old format (no time), a record from the future (the clock was
+     * moved back) and one that cannot be read.
+     */
+    static boolean lastSwapFailed(File dir, String buildId, long nowMs) {
         try {
             String recorded = read(new File(dir, FAILED_NAME));
-            return recorded != null && buildId != null && recorded.equals(buildId);
+            if (recorded == null || buildId == null) return false;
+            int bar = recorded.indexOf('|');
+            if (bar <= 0) return false;
+            long failedAt = parseLong(recorded.substring(0, bar));
+            long age = nowMs - failedAt;
+            return failedAt > 0 && recorded.substring(bar + 1).equals(buildId) && age >= 0 && age < HOLD_MS;
         } catch (IOException | RuntimeException error) {
             return false;
-        }
-    }
-
-    /** The player turned the MobileGlues switch off or on: give it a fresh start. */
-    static void clearFailure(File dir) {
-        try {
-            delete(new File(dir, FAILED_NAME));
-        } catch (IOException | RuntimeException ignored) {
-            // Nothing to clear, or it cannot be cleared: the next build ignores it anyway.
         }
     }
 

@@ -15,8 +15,6 @@ import android.util.Log;
 import net.kdt.pojavlaunch.*;
 import net.kdt.pojavlaunch.utils.ButtonHaptics;
 import net.kdt.pojavlaunch.game.renderer.PerformanceRendererPolicy;
-import net.kdt.pojavlaunch.game.renderer.RendererApiPolicy;
-import net.kdt.pojavlaunch.game.renderer.RendererCache;
 import net.kdt.pojavlaunch.multirt.MultiRTUtils;
 import net.kdt.pojavlaunch.utils.GpuUtils;
 import net.kdt.pojavlaunch.utils.JREUtils;
@@ -70,15 +68,17 @@ public class LauncherPreferences {
     public static boolean PREF_DUMP_SHADERS = false;
     public static float PREF_DEADZONE_SCALE = 1f;
     public static boolean PREF_BIG_CORE_AFFINITY = false;
-    /** Performance Mode starts the game with MobileGlues instead of LTW when the plugin app is installed. */
-    public static boolean PREF_PERF_MOBILEGLUES = true;
-    /** Watch device temperature while the game runs and ease CPU/GPU load when it gets hot. */
-    public static boolean PREF_PERFORMANCE_MODE = false;
     /**
-     * The settings of the Advanced settings screen. Read only while {@link #PREF_PERFORMANCE_MODE} is on:
-     * with the mode off (or in safe launch) nothing here changes how the game starts.
+     * Performance Mode: the thermal guard, the render thread scheduling, the refresh rate watch, the
+     * SurfaceView and the calmer memory collector. Always on; only a safe launch turns it off, for that one
+     * launch. See {@link PerformanceProfile}.
      */
-    public static AdvancedPerformance PREF_ADVANCED = AdvancedPerformance.defaults();
+    public static boolean PREF_PERFORMANCE_MODE = PerformanceProfile.PERFORMANCE_MODE;
+    /**
+     * The performance options of the game, the same fixed set for every launch ({@link PerformanceProfile}).
+     * Read only while {@link #PREF_PERFORMANCE_MODE} is on: in safe launch nothing here changes how the game starts.
+     */
+    public static AdvancedPerformance PREF_ADVANCED = PerformanceProfile.advanced();
     /**
      * Set for the lifetime of one game process that LaunchGuard put into safe launch.
      * Never written to SharedPreferences.
@@ -145,9 +145,11 @@ public class LauncherPreferences {
         // core picked from the sysfs max frequencies (the last core with the top speed); how much
         // that helps depends on the phone, and BigCorePolicy logs what it found on each launch.
         PREF_BIG_CORE_AFFINITY = DEFAULT_PREF.getBoolean("bigCoreAffinity", false);
-        PREF_PERF_MOBILEGLUES = DEFAULT_PREF.getBoolean("perfMobileGlues", true);
-        PREF_PERFORMANCE_MODE = performanceModeIsOn();
-        PREF_ADVANCED = AdvancedPerformance.fromMap(DEFAULT_PREF.getAll());
+        // The performance setup is fixed (PerformanceProfile): nothing about it is read from the preferences, and
+        // what earlier builds stored for the screens that are gone is removed.
+        PREF_PERFORMANCE_MODE = PerformanceProfile.PERFORMANCE_MODE;
+        PREF_ADVANCED = PerformanceProfile.advanced();
+        removeRetiredPerformanceSettings();
         syncRendererWithPerformanceMode();
         PREF_ZINK_PREFER_SYSTEM_DRIVER = DEFAULT_PREF.getBoolean("zinkPreferSystemDriver", false);
         PREF_DOWNLOAD_SOURCE = DEFAULT_PREF.getString("downloadSource", "default");
@@ -251,82 +253,30 @@ public class LauncherPreferences {
     }
 
     /**
-     * Put this process into the plain "safe launch" configuration. Used by LaunchGuard after a
-     * launch that died within seconds of starting, so the next attempt does not repeat the same
-     * configuration. Only affects this process; nothing is written to SharedPreferences, so the
-     * next normal launch is unchanged.
-     */
-    private static final String KEY_RENDERER_BEFORE_PERFORMANCE_MODE = "rendererBeforePerformanceMode";
-    /** Set once the one-time "Performance Mode is on by default" step below has run. */
-    private static final String KEY_PERFORMANCE_MODE_DEFAULT_ON = "performanceModeDefaultOn";
-
-    /**
-     * Performance Mode is on by default: it is what turns on the thermal guard, the render thread
-     * scheduler, the refresh rate watch, the SurfaceView and the LTW renderer. A fresh install gets it
-     * on through the default below. A phone that already had the launcher gets it switched on once, the
-     * first time this version starts (the key above marks that as done), because the old default was
-     * off and most players never found the switch. After that the switch on the home screen decides,
-     * and turning it off stays off. An OpenGL renderer follows the switch (see
-     * {@link #syncRendererWithPerformanceMode}): the OpenGL renderer chosen before is remembered and
-     * put back when the mode is turned off. A Vulkan renderer is never changed by the switch.
-     */
-    private static boolean performanceModeIsOn() {
-        SharedPreferences prefs = DEFAULT_PREF;
-        if (!prefs.getBoolean(KEY_PERFORMANCE_MODE_DEFAULT_ON, false)) {
-            prefs.edit()
-                    .putBoolean(KEY_PERFORMANCE_MODE_DEFAULT_ON, true)
-                    .putBoolean("performanceMode", true)
-                    .apply();
-            return true;
-        }
-        return prefs.getBoolean("performanceMode", true);
-    }
-
-    /**
-     * Turn Performance Mode on or off. Besides the switch itself this keeps an OpenGL renderer in
-     * step: on selects the Performance Mode renderer (remembering the previous choice), off puts the
-     * previous choice back. A Vulkan renderer (Zink) stays selected either way, so Performance Mode
-     * and Vulkan work together. The Settings list follows the same rule (see RendererCache.forSettings).
-     */
-    public static void setPerformanceMode(boolean enabled) {
-        PREF_PERFORMANCE_MODE = enabled;
-        applyRendererForPerformanceMode(enabled);
-        RendererCache.releaseRendererCache();
-    }
-
-    /**
-     * Make the stored renderer agree with the switch, e.g. after an update or a restored backup.
-     * With the mode on that means LTW or a Vulkan renderer; with it off, anything but LTW.
+     * Performance Mode is always on (see {@link PerformanceProfile}), so the renderer always agrees with it: an
+     * OpenGL renderer other than LTW is replaced by LTW, which the launcher then swaps for MobileGlues at launch
+     * when its plugin app can run (PerformanceMobileGlues). A Vulkan renderer (Zink) is never changed. This runs
+     * every time the preferences are loaded, so an update or a restored backup cannot leave another renderer behind.
      */
     private static void syncRendererWithPerformanceMode() {
-        if (PerformanceRendererPolicy.needsSync(PREF_PERFORMANCE_MODE, PREF_RENDERER)) {
-            applyRendererForPerformanceMode(PREF_PERFORMANCE_MODE);
-        }
+        if (!PerformanceRendererPolicy.needsSync(PerformanceProfile.PERFORMANCE_MODE, PREF_RENDERER)) return;
+        String selected = PerformanceRendererPolicy.selectionOnEnable(PREF_RENDERER);
+        PREF_RENDERER = selected;
+        if (DEFAULT_PREF != null) DEFAULT_PREF.edit().putString("renderer", selected).apply();
     }
 
-    private static void applyRendererForPerformanceMode(boolean enabled) {
+    /**
+     * Takes out of the preferences what earlier builds stored for the Performance Mode switches, the Advanced
+     * screen and the MobileGlues rows. Nothing reads those values any more; leaving them would only suggest that
+     * they still do something.
+     */
+    private static void removeRetiredPerformanceSettings() {
         SharedPreferences prefs = DEFAULT_PREF;
-        String current = prefs == null ? PREF_RENDERER : prefs.getString("renderer", PREF_RENDERER);
-        String remembered = prefs == null ? null : prefs.getString(KEY_RENDERER_BEFORE_PERFORMANCE_MODE, null);
-        String selected;
-        if (enabled) {
-            remembered = PerformanceRendererPolicy.rememberedOnEnable(current, remembered);
-            selected = PerformanceRendererPolicy.selectionOnEnable(current);
-        } else {
-            // Nothing remembered (the player went Vulkan, then back to OpenGL with the mode on):
-            // go back to the OpenGL renderer used last, which Settings keeps track of.
-            if (remembered == null && prefs != null) {
-                remembered = prefs.getString(RendererApiPolicy.KEY_LAST_OPENGL, null);
-            }
-            selected = PerformanceRendererPolicy.selectionOnDisable(current, remembered);
-        }
-        PREF_RENDERER = selected;
         if (prefs == null) return;
+        java.util.List<String> stale = PerformanceProfile.staleKeys(prefs.getAll().keySet());
+        if (stale.isEmpty()) return;
         SharedPreferences.Editor editor = prefs.edit();
-        editor.putBoolean("performanceMode", enabled);
-        editor.putString("renderer", selected);
-        if (enabled && remembered != null) editor.putString(KEY_RENDERER_BEFORE_PERFORMANCE_MODE, remembered);
-        else editor.remove(KEY_RENDERER_BEFORE_PERFORMANCE_MODE);
+        for (String key : stale) editor.remove(key);
         editor.apply();
     }
 
@@ -341,6 +291,12 @@ public class LauncherPreferences {
         return PREF_USE_ALTERNATE_SURFACE || PREF_PERFORMANCE_MODE;
     }
 
+    /**
+     * Put this process into the plain "safe launch" configuration. Used by LaunchGuard after a
+     * launch that died within seconds of starting, so the next attempt does not repeat the same
+     * configuration. Only affects this process; nothing is written to SharedPreferences, so the
+     * next normal launch is unchanged.
+     */
     public static void enableSafeLaunch(Context ctx) {
         PREF_SAFE_LAUNCH = true;
         applySafeLaunchOverrides(ctx);

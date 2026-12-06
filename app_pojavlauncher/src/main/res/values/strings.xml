@@ -575,7 +575,6 @@
     <string name="urinth_nav_home">Home</string>
     <string name="urinth_nav_news">Downloads</string>
     <string name="urinth_nav_installations">Installations</string>
-    <string name="urinth_nav_advanced">Advanced settings</string>
     <string name="urinth_nav_settings">Settings</string>
     <string name="urinth_create_profile_title">Create Profile</string>
     <string name="urinth_create_profile_subtitle">Pick a loader to set up a new installation.</string>
@@ -649,10 +648,7 @@
     <string name="urinth_perf_title">Performance Mode</string>
     <string name="urinth_perf_state_on">ACTIVE</string>
     <string name="urinth_perf_state_off">OFF</string>
-    <string name="urinth_perf_button_off">Boost my game</string>
-    <string name="urinth_perf_button_on">Boosted · tap to turn off</string>
-    <string name="urinth_perf_toast_on">Performance Mode is on. It applies the next time you launch the game.</string>
-    <string name="urinth_perf_toast_off">Performance Mode is off.</string>
+    <string name="urinth_perf_note">Always on: MobileGlues, tuned memory cleanup, heat and crash guards.</string>
     <string name="urinth_activity_title">Recent Activity</string>
     <string name="urinth_activity_empty">Nothing yet. Games you play, new installations and launcher updates show here.</string>
     <string name="urinth_activity_now">Just now</string>
@@ -716,15 +712,13 @@
     <string name="urinth_set_api_summary">Used by every instance that follows the launcher\'s renderer.</string>
     <string name="urinth_set_api_opengl">OpenGL</string>
     <string name="urinth_set_api_vulkan">Vulkan</string>
-    <string name="urinth_set_perf_title">Performance Mode</string>
-    <string name="urinth_set_perf_summary">Thermal guard, a steadier render thread and a refresh-rate watch. With OpenGL the game runs on the LTW renderer, or on MobileGlues when its plugin app is installed (see below); with Vulkan it keeps Zink.</string>
-    <string name="urinth_set_perf_mg_title">MobileGlues in Performance Mode</string>
-    <string name="urinth_set_perf_mg_found">MobileGlues plugin found. Performance Mode starts Minecraft 1.17 and newer with it instead of LTW. Turn this off to always use LTW.</string>
-    <string name="urinth_set_perf_mg_missing">The MobileGlues plugin app is not installed, so Performance Mode uses LTW for now. Install it once and it is used from the next launch.</string>
-    <string name="urinth_set_perf_mg_off">Off: Performance Mode always uses LTW.</string>
+    <string name="urinth_set_perf_title">Performance</string>
+    <string name="urinth_set_perf_mg_found">Always on: heat guard, steady render thread and refresh-rate watch. Minecraft 1.17 and newer runs on MobileGlues.</string>
+    <string name="urinth_set_perf_mg_missing">Always on: heat guard, steady render thread and refresh-rate watch. The MobileGlues plugin app is not installed, so the game uses LTW until you install it.</string>
+    <string name="urinth_set_perf_vulkan">Always on: heat guard, steady render thread and refresh-rate watch. The game uses your Vulkan renderer; MobileGlues applies to OpenGL.</string>
     <string name="urinth_set_perf_mg_get_title">Get the MobileGlues plugin</string>
-    <string name="urinth_set_perf_mg_get_summary">Opens the official download page. The launcher keeps MobileGlues\' settings in its own storage (see the MobileGlues section in Settings), so no extra permission is needed.</string>
-    <string name="urinth_set_perf_mg_failed">Held back for now: the last launch with MobileGlues ended with an error soon after it started, so Performance Mode uses LTW. Turn this off and on again to try MobileGlues once more. A newer launcher build tries it again by itself.</string>
+    <string name="urinth_set_perf_mg_get_summary">Opens the official download page. The launcher keeps the MobileGlues settings in its own storage, so no extra permission is needed.</string>
+    <string name="urinth_set_perf_mg_failed">Always on. MobileGlues is paused for a while: the last launch with it ended with an error soon after starting. The game uses LTW and tries MobileGlues again automatically.</string>
     <string name="urinth_set_gpu_title">Graphics hardware</string>
     <string name="urinth_set_gpu_unknown">Unknown graphics chip</string>
     <string name="urinth_set_gpu_summary">%1$s · OpenGL ES %2$d · %3$s</string>
@@ -754,8 +748,7 @@
 
     <string name="urinth_set_chip_graphics">%1$s · %2$s</string>
     <string name="urinth_set_chip_memory">RAM %1$d MB</string>
-    <string name="urinth_set_chip_perf_on">Performance Mode on</string>
-    <string name="urinth_set_chip_perf_off">Performance Mode off</string>
+    <string name="urinth_set_chip_perf_on">Performance on</string>
 
     <string name="urinth_set_haptics_title">Button vibration</string>
     <string name="urinth_set_haptics_summary">A short buzz when you press an on-screen button.</string>

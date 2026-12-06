@@ -142,16 +142,6 @@
                 <TextView style="@style/UrinthNavText" android:text="@string/urinth_nav_installations" />
             </LinearLayout>
 
-            <!-- Was "Servers". Only shown while Performance Mode is on (UrinthHomeController.renderAdvancedNav);
-                 the servers list is still the Servers tab of Downloads. -->
-            <LinearLayout
-                android:id="@+id/urinth_nav_advanced"
-                style="@style/UrinthNavItem"
-                android:background="@drawable/urinth_nav_idle">
-                <ImageView style="@style/UrinthNavIcon" android:src="@drawable/ic_set_speed" />
-                <TextView style="@style/UrinthNavText" android:text="@string/urinth_nav_advanced" />
-            </LinearLayout>
-
             <LinearLayout
                 android:id="@+id/urinth_nav_settings"
                 style="@style/UrinthNavItem"
@@ -801,7 +791,7 @@
                                 android:textSize="9sp" />
                         </LinearLayout>
 
-                        <!-- Performance Mode: one tap boost. Replaces the old Recent Activity card.
+                        <!-- Performance: Performance Mode is always on, so this card only reports it.
                              Plain white card, no animated decoration. -->
                         <FrameLayout
                             android:id="@+id/urinth_perf_panel"
@@ -872,19 +862,15 @@
                                 </LinearLayout>
 
                                 <TextView
-                                    android:id="@+id/urinth_perf_button"
+                                    android:id="@+id/urinth_perf_note"
                                     android:layout_width="match_parent"
-                                    android:layout_height="28dp"
-                                    android:background="@drawable/urinth_perf_button_bg"
-                                    android:clickable="true"
-                                    android:focusable="true"
-                                    android:gravity="center"
-                                    android:letterSpacing="0.03"
-                                    android:singleLine="true"
-                                    android:text="@string/urinth_perf_button_off"
-                                    android:textColor="@color/urinth_perf_button_text"
-                                    android:textSize="10sp"
-                                    android:textStyle="bold" />
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:ellipsize="end"
+                                    android:maxLines="2"
+                                    android:text="@string/urinth_perf_note"
+                                    android:textColor="#5B6B78"
+                                    android:textSize="9sp" />
                             </LinearLayout>
                         </FrameLayout>
                     </LinearLayout>
