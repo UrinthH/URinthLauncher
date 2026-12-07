@@ -167,8 +167,7 @@
 
             <LinearLayout
                 android:id="@+id/urinth_nav_home"
-                style="@style/UrinthNavItem"
-                android:selected="true">
+                style="@style/UrinthNavItem">
                 <ImageView style="@style/UrinthNavIcon" android:src="@drawable/ic_nav_home" />
                 <TextView style="@style/UrinthNavText" android:text="@string/urinth_nav_home" />
             </LinearLayout>
@@ -220,8 +219,7 @@
                     android:id="@+id/urinth_status_dot"
                     android:layout_width="6dp"
                     android:layout_height="6dp"
-                    android:background="@drawable/urinth_status_dot"
-                    android:selected="true" />
+                    android:background="@drawable/urinth_status_dot" />
 
                 <TextView
                     android:id="@+id/urinth_status_text"
@@ -407,7 +405,6 @@
                                 android:paddingTop="4dp"
                                 android:paddingEnd="10dp"
                                 android:paddingBottom="4dp"
-                                android:selected="true"
                                 android:singleLine="true"
                                 android:text="@string/urinth_perf_state_on"
                                 android:textColor="@color/urinth_pill_text"
