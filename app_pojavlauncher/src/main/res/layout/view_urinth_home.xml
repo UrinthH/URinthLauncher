@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fixed-size home page, built for a landscape screen about 360dp tall. Nothing scrolls: every
-     block has a fixed height or a weight, and every list is capped in UrinthHomeController.
-     Light, clean design: white rounded cards on a soft grey-blue page, no animated decoration. -->
+<!-- Home page, built for a landscape screen about 360dp tall. Nothing on the page scrolls except the
+     two lists inside their cards. Colours, text sizes and shapes come from urinth_tokens.xml and
+     urinth_styles.xml; UrinthHomeTheme re-tints the accent parts when another accent is chosen. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -12,31 +12,31 @@
     android:background="@drawable/urinth_screen_bg"
     android:orientation="vertical">
 
-    <!-- Top bar -->
+    <!-- Top bar: launcher name on the left, credit and account on the right -->
     <LinearLayout
         android:id="@+id/urinth_topbar"
         android:layout_width="match_parent"
-        android:layout_height="36dp"
+        android:layout_height="52dp"
         android:background="@drawable/urinth_topbar_bg"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="4dp"
-        android:paddingEnd="6dp">
+        android:paddingStart="8dp"
+        android:paddingEnd="12dp">
 
         <ImageView
             android:id="@+id/urinth_menu_btn"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/urinth_menu_desc"
-            android:padding="8dp"
+            android:padding="10dp"
             android:src="@drawable/ic_urinth_menu"
-            android:tint="#1B2733" />
+            android:tint="@color/urinth_text_secondary" />
 
         <ImageView
             android:id="@+id/urinth_logo"
-            android:layout_width="26dp"
-            android:layout_height="26dp"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
             android:layout_marginStart="4dp"
             android:contentDescription="@null"
             android:src="@drawable/ic_minecraft_grass_block" />
@@ -44,24 +44,22 @@
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="10dp"
             android:orientation="vertical">
 
             <TextView
                 android:id="@+id/urinth_brand"
+                style="@style/UrinthText.Heading"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/urinth_brand"
-                android:textColor="#1B2733"
-                android:textSize="15sp"
-                android:textStyle="bold" />
+                android:text="@string/urinth_brand" />
 
             <TextView
+                style="@style/UrinthText.Caption"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/urinth_subtitle"
-                android:textColor="#6B7A87"
-                android:textSize="8.5sp" />
+                android:layout_marginTop="2dp"
+                android:text="@string/urinth_subtitle" />
         </LinearLayout>
 
         <View
@@ -69,33 +67,84 @@
             android:layout_height="1dp"
             android:layout_weight="1" />
 
-        <!-- Credit line, replacing the old folder/accounts/download/settings/more icon row.
-             Those actions all live in the sidebar now (Installations, Servers, Settings) or on
-             the account card, so nothing is lost by dropping the icons. -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="10dp"
+            android:layout_marginEnd="14dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <TextView
+                style="@style/UrinthText.Secondary"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/urinth_made_by_label"
-                android:textColor="#1FC77A"
-                android:textSize="11sp"
-                android:textStyle="bold" />
+                android:text="@string/urinth_made_by_label" />
 
             <TextView
                 android:id="@+id/urinth_credit_name"
+                style="@style/UrinthText.Label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
-                android:text="@string/urinth_made_by_name"
-                android:textColor="#1B2733"
-                android:textSize="11sp"
-                android:textStyle="bold" />
+                android:text="@string/urinth_made_by_name" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/urinth_account_card"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:background="@drawable/urinth_account_chip_bg"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="6dp"
+            android:paddingEnd="10dp"
+            android:stateListAnimator="@animator/urinth_card_press">
+
+            <ImageView
+                android:id="@+id/urinth_account_avatar"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:contentDescription="@null"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_minecraft_grass_block" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/urinth_account_name"
+                    style="@style/UrinthText.Label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxWidth="150dp"
+                    android:singleLine="true"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/urinth_account_status"
+                    style="@style/UrinthText.Caption"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:ellipsize="end"
+                    android:maxWidth="150dp"
+                    android:singleLine="true" />
+            </LinearLayout>
+
+            <ImageView
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginStart="6dp"
+                android:contentDescription="@null"
+                android:rotation="90"
+                android:src="@drawable/ic_urinth_chevron"
+                android:tint="@color/urinth_text_muted" />
         </LinearLayout>
     </LinearLayout>
 
@@ -105,48 +154,43 @@
         android:layout_weight="1"
         android:orientation="horizontal">
 
-        <!-- Sidebar -->
+        <!-- Navigation rail -->
         <LinearLayout
             android:id="@+id/urinth_sidebar"
-            android:layout_width="110dp"
+            android:layout_width="140dp"
             android:layout_height="match_parent"
-            android:layout_marginStart="8dp"
-            android:layout_marginTop="4dp"
-            android:layout_marginBottom="8dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginBottom="12dp"
             android:background="@drawable/urinth_sidebar_bg"
             android:orientation="vertical"
-            android:paddingTop="6dp"
-            android:paddingBottom="8dp">
+            android:padding="8dp">
 
             <LinearLayout
                 android:id="@+id/urinth_nav_home"
                 style="@style/UrinthNavItem"
-                android:background="@drawable/urinth_nav_active">
-                <ImageView style="@style/UrinthNavIcon" android:src="@drawable/ic_px_home" />
+                android:selected="true">
+                <ImageView style="@style/UrinthNavIcon" android:src="@drawable/ic_nav_home" />
                 <TextView style="@style/UrinthNavText" android:text="@string/urinth_nav_home" />
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/urinth_nav_news"
-                style="@style/UrinthNavItem"
-                android:background="@drawable/urinth_nav_idle">
-                <ImageView style="@style/UrinthNavIcon" android:src="@drawable/ic_px_file_dl" />
+                style="@style/UrinthNavItem">
+                <ImageView style="@style/UrinthNavIcon" android:src="@drawable/ic_nav_download" />
                 <TextView style="@style/UrinthNavText" android:text="@string/urinth_nav_news" />
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/urinth_nav_installations"
-                style="@style/UrinthNavItem"
-                android:background="@drawable/urinth_nav_idle">
-                <ImageView style="@style/UrinthNavIcon" android:src="@drawable/ic_urinth_cube" />
+                style="@style/UrinthNavItem">
+                <ImageView style="@style/UrinthNavIcon" android:src="@drawable/ic_nav_installations" />
                 <TextView style="@style/UrinthNavText" android:text="@string/urinth_nav_installations" />
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/urinth_nav_settings"
-                style="@style/UrinthNavItem"
-                android:background="@drawable/urinth_nav_idle">
-                <ImageView style="@style/UrinthNavIcon" android:src="@drawable/ic_sharp_settings_24" />
+                style="@style/UrinthNavItem">
+                <ImageView style="@style/UrinthNavIcon" android:src="@drawable/ic_nav_settings" />
                 <TextView style="@style/UrinthNavText" android:text="@string/urinth_nav_settings" />
             </LinearLayout>
 
@@ -155,40 +199,41 @@
                 android:layout_height="0dp"
                 android:layout_weight="1" />
 
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
+                android:background="@color/urinth_divider" />
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="12dp"
-                android:paddingEnd="8dp">
+                android:paddingStart="8dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="4dp"
+                android:paddingBottom="4dp">
 
                 <View
-                    android:layout_width="7dp"
-                    android:layout_height="7dp"
-                    android:background="@drawable/urinth_dot" />
+                    android:id="@+id/urinth_status_dot"
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:background="@drawable/urinth_status_dot"
+                    android:selected="true" />
 
                 <TextView
                     android:id="@+id/urinth_status_text"
-                    android:layout_width="wrap_content"
+                    style="@style/UrinthText.Secondary"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:text="@string/urinth_status_ready"
-                    android:textColor="#1B2733"
-                    android:textSize="10sp" />
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:singleLine="true"
+                    android:text="@string/urinth_status_ready" />
             </LinearLayout>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingStart="12dp"
-                android:paddingEnd="8dp"
-                android:paddingTop="2dp"
-                android:singleLine="true"
-                android:ellipsize="end"
-                android:text="@string/urinth_tagline"
-                android:textColor="#6B7A87"
-                android:textSize="9sp" />
         </LinearLayout>
 
         <!-- Main area. The home page and the centre container share this host; a settings or editor
@@ -203,575 +248,350 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:orientation="vertical"
-                android:paddingStart="8dp"
-                android:paddingTop="6dp"
-                android:paddingEnd="8dp"
-                android:paddingBottom="6dp">
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="12dp">
 
-                <!-- Row 1: hero, with account, installed versions and quick links beside it -->
+                <!-- Row 1: the hero with Play, and the performance card. Both rows share the height. -->
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="146dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:minHeight="132dp"
                     android:orientation="horizontal">
 
                     <FrameLayout
+                        android:id="@+id/urinth_hero_card"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
                         android:background="@drawable/urinth_panel_bg"
                         android:clipToOutline="true">
 
-                        <!-- Real photo: a file named urinth_photo_hero in res/drawable. Until then this is a plain dark panel. -->
+                        <!-- The photo is res/drawable-nodpi/urinth_photo_hero. Its logo and tagline sit in the middle left and the
+                             sky is above them, so when the photo has to be cropped it is cropped from the top (UrinthHomeTheme.cropFromBottomStart). -->
                         <ImageView
                             android:id="@+id/urinth_hero_image"
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
-                            android:background="#FFE9EEF3"
+                            android:background="@color/urinth_divider"
                             android:contentDescription="@null"
-                            android:scaleType="centerCrop" />
+                            android:scaleType="matrix" />
 
                         <View
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
-                            android:background="@drawable/urinth_hero_fade_light" />
-
-                        <!-- Branding and tagline are baked into the hero photo. Keep only launcher controls. -->
-
-                            <LinearLayout
-                                android:layout_width="wrap_content"
-                                android:layout_height="30dp"
-                                android:layout_gravity="start|bottom"
-                                android:layout_margin="12dp"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal">
-
-                                <TextView
-                                    android:id="@+id/urinth_play"
-                                    android:layout_width="112dp"
-                                    android:layout_height="30dp"
-                                    android:background="@drawable/urinth_play_bg"
-                                    android:drawablePadding="6dp"
-                                    android:drawableStart="@drawable/ic_urinth_play"
-                                    android:gravity="center"
-                                    android:text="@string/urinth_play"
-                                    android:textColor="#FFFFFF"
-                                    android:textSize="13sp"
-                                    android:textStyle="bold" />
-
-                                <LinearLayout
-                                    android:id="@+id/urinth_last_played_btn"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="30dp"
-                                    android:layout_marginStart="8dp"
-                                    android:background="@drawable/urinth_pill_bg"
-                                    android:gravity="center_vertical"
-                                    android:orientation="horizontal"
-                                    android:paddingStart="10dp"
-                                    android:paddingEnd="8dp">
-
-                                    <ImageView
-                                        android:layout_width="14dp"
-                                        android:layout_height="14dp"
-                                        android:contentDescription="@null"
-                                        android:src="@drawable/ic_urinth_clock" />
-
-                                    <TextView
-                                        android:id="@+id/urinth_last_played_name"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginStart="6dp"
-                                        android:ellipsize="end"
-                                        android:maxWidth="170dp"
-                                        android:singleLine="true"
-                                        android:text="@string/urinth_last_played"
-                                        android:textColor="#FFFFFF"
-                                        android:textSize="10sp" />
-
-                                    <ImageView
-                                        android:layout_width="10dp"
-                                        android:layout_height="10dp"
-                                        android:layout_marginStart="4dp"
-                                        android:contentDescription="@null"
-                                        android:src="@drawable/ic_urinth_chevron" />
-                                </LinearLayout>
-                            </LinearLayout>
+                            android:background="@drawable/urinth_hero_scrim" />
 
                         <TextView
                             android:id="@+id/urinth_explore_worlds"
+                            style="@style/UrinthText.Label"
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
+                            android:layout_height="32dp"
                             android:layout_gravity="end|top"
-                            android:layout_margin="8dp"
-                            android:background="@drawable/urinth_pill_bg"
-                            android:paddingStart="8dp"
-                            android:paddingTop="4dp"
-                            android:paddingEnd="8dp"
-                            android:paddingBottom="4dp"
+                            android:layout_margin="10dp"
+                            android:background="@drawable/urinth_btn_glass"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
                             android:singleLine="true"
+                            android:stateListAnimator="@animator/urinth_card_press"
                             android:text="@string/urinth_explore_worlds"
-                            android:textColor="#FFFFFF"
-                            android:textSize="9sp" />
-
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:layout_gravity="end|center_vertical"
-                            android:layout_marginEnd="10dp"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_urinth_arrow"
-                            android:tint="#1FC77A" />
+                            android:textColor="@color/urinth_on_photo" />
 
                         <LinearLayout
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_gravity="bottom|center_horizontal"
-                            android:layout_marginBottom="6dp"
+                            android:layout_gravity="start|bottom"
+                            android:layout_margin="12dp"
+                            android:gravity="center_vertical"
                             android:orientation="horizontal">
 
-                            <View
-                                android:layout_width="5dp"
-                                android:layout_height="5dp"
-                                android:background="@drawable/urinth_dot" />
+                            <TextView
+                                android:id="@+id/urinth_play"
+                                style="@style/UrinthText.Title"
+                                android:layout_width="wrap_content"
+                                android:layout_height="@dimen/urinth_control_height"
+                                android:background="@drawable/urinth_btn_primary"
+                                android:clickable="true"
+                                android:drawablePadding="8dp"
+                                android:drawableStart="@drawable/ic_urinth_play"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:minWidth="120dp"
+                                android:paddingStart="18dp"
+                                android:paddingEnd="22dp"
+                                android:stateListAnimator="@animator/urinth_card_press"
+                                android:text="@string/urinth_play"
+                                android:textColor="@color/urinth_on_accent" />
 
-                            <View
-                                android:layout_width="5dp"
-                                android:layout_height="5dp"
-                                android:layout_marginStart="4dp"
-                                android:alpha="0.35"
-                                android:background="@drawable/urinth_dot" />
+                            <LinearLayout
+                                android:id="@+id/urinth_last_played_btn"
+                                android:layout_width="wrap_content"
+                                android:layout_height="@dimen/urinth_control_height"
+                                android:layout_marginStart="8dp"
+                                android:background="@drawable/urinth_btn_glass"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingStart="14dp"
+                                android:paddingEnd="8dp"
+                                android:stateListAnimator="@animator/urinth_card_press">
 
-                            <View
-                                android:layout_width="5dp"
-                                android:layout_height="5dp"
-                                android:layout_marginStart="4dp"
-                                android:alpha="0.35"
-                                android:background="@drawable/urinth_dot" />
+                                <TextView
+                                    android:id="@+id/urinth_last_played_name"
+                                    style="@style/UrinthText.Label"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:maxWidth="190dp"
+                                    android:singleLine="true"
+                                    android:text="@string/urinth_last_played"
+                                    android:textColor="@color/urinth_on_photo"
+                                    android:textSize="13sp" />
 
-                            <View
-                                android:layout_width="5dp"
-                                android:layout_height="5dp"
-                                android:layout_marginStart="4dp"
-                                android:alpha="0.35"
-                                android:background="@drawable/urinth_dot" />
+                                <ImageView
+                                    android:layout_width="16dp"
+                                    android:layout_height="16dp"
+                                    android:layout_marginStart="6dp"
+                                    android:contentDescription="@null"
+                                    android:rotation="90"
+                                    android:src="@drawable/ic_urinth_chevron"
+                                    android:tint="@color/urinth_on_photo" />
+                            </LinearLayout>
                         </LinearLayout>
                     </FrameLayout>
 
-                    <!-- Account, installed versions and quick links -->
+                    <!-- Performance: Performance Mode is always on, so this card only reports what the next launch uses. -->
                     <LinearLayout
-                        android:layout_width="160dp"
+                        android:id="@+id/urinth_perf_panel"
+                        style="@style/UrinthCard"
+                        android:layout_width="@dimen/urinth_side_column"
                         android:layout_height="match_parent"
-                        android:layout_marginStart="8dp"
-                        android:orientation="vertical">
+                        android:layout_marginStart="12dp">
 
                         <LinearLayout
-                            android:id="@+id/urinth_account_card"
                             android:layout_width="match_parent"
-                            android:layout_height="66dp"
-                            android:background="@drawable/urinth_panel_bg"
+                            android:layout_height="28dp"
                             android:gravity="center_vertical"
-                            android:orientation="horizontal"
-                            android:paddingStart="8dp"
-                            android:paddingEnd="8dp">
+                            android:orientation="horizontal">
 
                             <ImageView
-                                android:id="@+id/urinth_account_avatar"
-                                android:layout_width="40dp"
-                                android:layout_height="40dp"
-                                android:contentDescription="@null"
-                                android:scaleType="centerInside"
-                                android:src="@drawable/ic_minecraft_grass_block" />
+                                android:id="@+id/urinth_perf_icon"
+                                style="@style/UrinthIconChip"
+                                android:src="@drawable/ic_urinth_bolt" />
 
-                            <LinearLayout
+                            <TextView
+                                style="@style/UrinthText.Title"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
                                 android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:singleLine="true"
+                                android:text="@string/urinth_perf_title" />
+
+                            <TextView
+                                android:id="@+id/urinth_perf_state"
+                                style="@style/UrinthText.Label"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/urinth_status_pill"
+                                android:drawablePadding="5dp"
+                                android:drawableStart="@drawable/urinth_status_dot"
+                                android:gravity="center_vertical"
+                                android:paddingStart="8dp"
+                                android:paddingTop="4dp"
+                                android:paddingEnd="10dp"
+                                android:paddingBottom="4dp"
+                                android:selected="true"
+                                android:singleLine="true"
+                                android:text="@string/urinth_perf_state_on"
+                                android:textColor="@color/urinth_pill_text"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:layout_marginTop="8dp"
+                            android:layout_marginBottom="2dp"
+                            android:background="@color/urinth_divider" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="26dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                style="@style/UrinthText.Secondary"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:singleLine="true"
+                                android:text="@string/urinth_perf_renderer" />
+
+                            <LinearLayout
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:gravity="end"
                                 android:orientation="vertical">
 
                                 <TextView
-                                    android:id="@+id/urinth_account_name"
-                                    android:layout_width="match_parent"
+                                    android:id="@+id/urinth_perf_renderer_value"
+                                    style="@style/UrinthText.Label"
+                                    android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:ellipsize="end"
-                                    android:singleLine="true"
-                                    android:textColor="#1B2733"
-                                    android:textSize="13sp"
-                                    android:textStyle="bold" />
+                                    android:singleLine="true" />
 
                                 <TextView
-                                    android:id="@+id/urinth_account_status"
-                                    android:layout_width="match_parent"
+                                    android:id="@+id/urinth_perf_renderer_note"
+                                    style="@style/UrinthText.Caption"
+                                    android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
                                     android:ellipsize="end"
-                                    android:singleLine="true"
-                                    android:textColor="#6B7A87"
-                                    android:textSize="9.5sp" />
+                                    android:gravity="end"
+                                    android:maxLines="2"
+                                    android:maxWidth="130dp"
+                                    android:visibility="gone" />
                             </LinearLayout>
-
-                            <ImageView
-                                android:layout_width="12dp"
-                                android:layout_height="12dp"
-                                android:contentDescription="@null"
-                                android:src="@drawable/ic_urinth_chevron" />
                         </LinearLayout>
 
                         <LinearLayout
                             android:layout_width="match_parent"
-                            android:layout_height="76dp"
-                            android:layout_marginTop="4dp"
-                            android:background="@drawable/urinth_panel_bg"
-                            android:orientation="vertical"
-                            android:paddingTop="2dp"
-                            android:paddingBottom="2dp">
+                            android:layout_height="26dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
 
-                            <LinearLayout
-                                android:id="@+id/urinth_link_quick"
-                                android:layout_width="match_parent"
-                                android:layout_height="18dp"
-                                android:background="?attr/selectableItemBackground"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal"
-                                android:paddingStart="8dp"
-                                android:paddingEnd="6dp">
+                            <TextView
+                                style="@style/UrinthText.Secondary"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:singleLine="true"
+                                android:text="@string/urinth_perf_memory" />
 
-                                <ImageView
-                                    android:layout_width="11dp"
-                                    android:layout_height="11dp"
-                                    android:contentDescription="@null"
-                                    android:src="@drawable/ic_urinth_link"
-                                    android:tint="#5B6B78" />
+                            <TextView
+                                android:id="@+id/urinth_perf_memory_value"
+                                style="@style/UrinthText.Label"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:singleLine="true" />
+                        </LinearLayout>
 
-                                <TextView
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="6dp"
-                                    android:layout_weight="1"
-                                    android:singleLine="true"
-                                    android:text="@string/urinth_link_quick"
-                                    android:textColor="#1B2733"
-                                    android:textSize="9sp" />
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="26dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
 
-                                <ImageView
-                                    android:layout_width="9dp"
-                                    android:layout_height="9dp"
-                                    android:contentDescription="@null"
-                                    android:src="@drawable/ic_urinth_external"
-                                    android:tint="#8896A2" />
-                            </LinearLayout>
+                            <TextView
+                                style="@style/UrinthText.Secondary"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:singleLine="true"
+                                android:text="@string/urinth_perf_guards" />
 
-                            <LinearLayout
-                                android:id="@+id/urinth_link_website"
-                                android:layout_width="match_parent"
-                                android:layout_height="18dp"
-                                android:background="?attr/selectableItemBackground"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal"
-                                android:paddingStart="8dp"
-                                android:paddingEnd="6dp">
-
-                                <ImageView
-                                    android:layout_width="11dp"
-                                    android:layout_height="11dp"
-                                    android:contentDescription="@null"
-                                    android:src="@drawable/ic_urinth_globe"
-                                    android:tint="#5B6B78" />
-
-                                <TextView
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="6dp"
-                                    android:layout_weight="1"
-                                    android:singleLine="true"
-                                    android:text="@string/urinth_link_website"
-                                    android:textColor="#1B2733"
-                                    android:textSize="9sp" />
-
-                                <ImageView
-                                    android:layout_width="9dp"
-                                    android:layout_height="9dp"
-                                    android:contentDescription="@null"
-                                    android:src="@drawable/ic_urinth_external"
-                                    android:tint="#8896A2" />
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:id="@+id/urinth_link_discord"
-                                android:layout_width="match_parent"
-                                android:layout_height="18dp"
-                                android:background="?attr/selectableItemBackground"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal"
-                                android:paddingStart="8dp"
-                                android:paddingEnd="6dp">
-
-                                <ImageView
-                                    android:layout_width="11dp"
-                                    android:layout_height="11dp"
-                                    android:contentDescription="@null"
-                                    android:src="@drawable/ic_discord" />
-
-                                <TextView
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="6dp"
-                                    android:layout_weight="1"
-                                    android:singleLine="true"
-                                    android:text="@string/urinth_link_discord"
-                                    android:textColor="#1B2733"
-                                    android:textSize="9sp" />
-
-                                <ImageView
-                                    android:layout_width="9dp"
-                                    android:layout_height="9dp"
-                                    android:contentDescription="@null"
-                                    android:src="@drawable/ic_urinth_external"
-                                    android:tint="#8896A2" />
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:id="@+id/urinth_link_docs"
-                                android:layout_width="match_parent"
-                                android:layout_height="18dp"
-                                android:background="?attr/selectableItemBackground"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal"
-                                android:paddingStart="8dp"
-                                android:paddingEnd="6dp">
-
-                                <ImageView
-                                    android:layout_width="11dp"
-                                    android:layout_height="11dp"
-                                    android:contentDescription="@null"
-                                    android:src="@drawable/ic_px_book"
-                                    android:tint="#5B6B78" />
-
-                                <TextView
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="6dp"
-                                    android:layout_weight="1"
-                                    android:singleLine="true"
-                                    android:text="@string/urinth_link_docs"
-                                    android:textColor="#1B2733"
-                                    android:textSize="9sp" />
-
-                                <ImageView
-                                    android:layout_width="9dp"
-                                    android:layout_height="9dp"
-                                    android:contentDescription="@null"
-                                    android:src="@drawable/ic_urinth_external"
-                                    android:tint="#8896A2" />
-                            </LinearLayout>
+                            <TextView
+                                android:id="@+id/urinth_perf_guards_value"
+                                style="@style/UrinthText.Label"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:singleLine="true"
+                                android:text="@string/urinth_perf_guards_value" />
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Row 2: latest news and add-ons on the left, installations and activity on the right -->
+                <!-- Row 2: installations and recent activity -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="12dp"
                     android:layout_weight="1"
                     android:orientation="horizontal">
 
                     <LinearLayout
+                        android:id="@+id/urinth_installations_card"
+                        style="@style/UrinthCard"
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
-                        android:layout_weight="1.3"
-                        android:orientation="vertical">
+                        android:layout_weight="1">
 
                         <LinearLayout
                             android:layout_width="match_parent"
-                            android:layout_height="18dp"
+                            android:layout_height="30dp"
                             android:gravity="center_vertical"
                             android:orientation="horizontal">
 
                             <ImageView
-                                android:layout_width="12dp"
-                                android:layout_height="12dp"
-                                android:contentDescription="@null"
-                                android:src="@drawable/ic_px_book"
-                                android:tint="#1FC77A" />
+                                android:id="@+id/urinth_installations_chip"
+                                style="@style/UrinthIconChip"
+                                android:src="@drawable/ic_urinth_cube" />
 
                             <TextView
+                                style="@style/UrinthText.Title"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="5dp"
+                                android:layout_marginStart="8dp"
                                 android:layout_weight="1"
+                                android:ellipsize="end"
                                 android:singleLine="true"
-                                android:text="@string/urinth_news_title"
-                                android:textColor="#1B2733"
-                                android:textSize="11sp"
-                                android:textStyle="bold" />
+                                android:text="@string/urinth_installations_title" />
 
                             <TextView
-                                android:id="@+id/urinth_news_all"
+                                android:id="@+id/urinth_installations_count"
+                                style="@style/UrinthText.Label"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:padding="2dp"
-                                android:text="@string/urinth_news_all"
-                                android:textColor="#1FC77A"
-                                android:textSize="9sp" />
+                                android:background="@drawable/urinth_chip_bg"
+                                android:gravity="center"
+                                android:minWidth="24dp"
+                                android:paddingStart="6dp"
+                                android:paddingTop="3dp"
+                                android:paddingEnd="6dp"
+                                android:paddingBottom="3dp"
+                                android:singleLine="true"
+                                android:textColor="@color/urinth_accent_text"
+                                android:textSize="11sp" />
+
+                            <TextView
+                                android:id="@+id/urinth_installations_new"
+                                style="@style/UrinthText.Action"
+                                android:layout_width="wrap_content"
+                                android:layout_height="30dp"
+                                android:layout_marginStart="4dp"
+                                android:background="?attr/selectableItemBackground"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="4dp"
+                                android:singleLine="true"
+                                android:text="@string/urinth_installations_new" />
                         </LinearLayout>
 
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="0dp"
-                            android:layout_marginTop="6dp"
-                            android:layout_weight="1"
-                            android:orientation="horizontal">
-
-                            <include
-                                android:id="@+id/urinth_news_1"
-                                layout="@layout/item_urinth_news"
-                                android:layout_width="0dp"
-                                android:layout_height="match_parent"
-                                android:layout_marginEnd="6dp"
-                                android:layout_weight="1" />
-
-                            <include
-                                android:id="@+id/urinth_news_2"
-                                layout="@layout/item_urinth_news"
-                                android:layout_width="0dp"
-                                android:layout_height="match_parent"
-                                android:layout_marginEnd="6dp"
-                                android:layout_weight="1" />
-
-                            <include
-                                android:id="@+id/urinth_news_3"
-                                layout="@layout/item_urinth_news"
-                                android:layout_width="0dp"
-                                android:layout_height="match_parent"
-                                android:layout_weight="1" />
-                        </LinearLayout>
-
-                        <!-- Add-ons banner. Real photo: a file named urinth_photo_banner in res/drawable. -->
                         <FrameLayout
                             android:layout_width="match_parent"
-                            android:layout_height="32dp"
-                            android:layout_marginTop="6dp"
-                            android:background="@drawable/urinth_panel_bg"
-                            android:clipToOutline="true">
-
-                            <ImageView
-                                android:id="@+id/urinth_banner_image"
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:background="#FFE9EEF3"
-                                android:contentDescription="@null"
-                                android:scaleType="centerCrop" />
-
-                            <View
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:background="@drawable/urinth_banner_fade" />
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal"
-                                android:paddingStart="8dp"
-                                android:paddingEnd="8dp">
-
-                                <ImageView
-                                    android:layout_width="14dp"
-                                    android:layout_height="14dp"
-                                    android:contentDescription="@null"
-                                    android:src="@drawable/ic_urinth_crown"
-                                    android:tint="#1FC77A" />
-
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="6dp"
-                                    android:layout_weight="1"
-                                    android:orientation="vertical">
-
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:singleLine="true"
-                                        android:text="@string/urinth_addons_title"
-                                        android:textColor="#1B2733"
-                                        android:textSize="9sp"
-                                        android:textStyle="bold" />
-
-                                    <TextView
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:singleLine="true"
-                                        android:text="@string/urinth_addons_sub"
-                                        android:textColor="#6B7A87"
-                                        android:textSize="7.5sp" />
-                                </LinearLayout>
-
-                                <TextView
-                                    android:id="@+id/urinth_addons_btn"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:background="@drawable/urinth_btn_green"
-                                    android:paddingStart="8dp"
-                                    android:paddingTop="4dp"
-                                    android:paddingEnd="8dp"
-                                    android:paddingBottom="4dp"
-                                    android:singleLine="true"
-                                    android:text="@string/urinth_addons_btn"
-                                    android:textColor="#FFFFFF"
-                                    android:textSize="8.5sp" />
-                            </LinearLayout>
-                        </FrameLayout>
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_marginStart="8dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <!-- Your installations: shows the first installation; the rest are under Installations -->
-                        <LinearLayout
-                            android:id="@+id/urinth_installations_card"
-                            android:layout_width="match_parent"
                             android:layout_height="0dp"
-                            android:layout_weight="1"
-                            android:background="@drawable/urinth_panel_bg"
-                            android:orientation="vertical"
-                            android:padding="6dp">
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="16dp"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal">
-
-                                <ImageView
-                                    android:layout_width="14dp"
-                                    android:layout_height="14dp"
-                                    android:contentDescription="@null"
-                                    android:src="@drawable/ic_minecraft_grass_block" />
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="5dp"
-                                    android:singleLine="true"
-                                    android:text="@string/urinth_installations_title"
-                                    android:textColor="#1B2733"
-                                    android:textSize="10sp"
-                                    android:textStyle="bold" />
-                            </LinearLayout>
+                            android:layout_marginTop="2dp"
+                            android:layout_weight="1">
 
                             <!-- Every installation, newest at the bottom; scrolls when there are more than fit. -->
                             <ScrollView
                                 android:layout_width="match_parent"
-                                android:layout_height="0dp"
-                                android:layout_weight="1"
-                                android:fadeScrollbars="false"
+                                android:layout_height="match_parent"
+                                android:fadingEdgeLength="20dp"
                                 android:overScrollMode="ifContentScrolls"
-                                android:scrollbars="vertical">
+                                android:requiresFadingEdge="vertical"
+                                android:scrollbars="none">
 
                                 <LinearLayout
                                     android:id="@+id/urinth_installations_list"
@@ -782,107 +602,88 @@
 
                             <TextView
                                 android:id="@+id/urinth_installations_empty"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:singleLine="true"
-                                android:text="@string/urinth_installations_empty"
-                                android:textColor="#6B7A87"
-                                android:textSize="9sp" />
-                        </LinearLayout>
-
-                        <!-- Performance: Performance Mode is always on, so this card only reports it.
-                             Plain white card, no animated decoration. -->
-                        <FrameLayout
-                            android:id="@+id/urinth_perf_panel"
-                            android:layout_width="match_parent"
-                            android:layout_height="0dp"
-                            android:layout_marginTop="6dp"
-                            android:layout_weight="1.3"
-                            android:background="@drawable/urinth_perf_panel_bg">
-
-                            <LinearLayout
+                                style="@style/UrinthText.Secondary"
                                 android:layout_width="match_parent"
                                 android:layout_height="match_parent"
-                                android:orientation="vertical"
-                                android:padding="8dp">
+                                android:gravity="center"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:text="@string/urinth_installations_empty"
+                                android:visibility="gone" />
+                        </FrameLayout>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/urinth_activity_card"
+                        style="@style/UrinthCard"
+                        android:layout_width="@dimen/urinth_side_column"
+                        android:layout_height="match_parent"
+                        android:layout_marginStart="12dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="30dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <ImageView
+                                android:id="@+id/urinth_activity_chip"
+                                style="@style/UrinthIconChip"
+                                android:src="@drawable/ic_urinth_clock" />
+
+                            <TextView
+                                style="@style/UrinthText.Title"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:singleLine="true"
+                                android:text="@string/urinth_activity_title" />
+                        </LinearLayout>
+
+                        <FrameLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="0dp"
+                            android:layout_marginTop="2dp"
+                            android:layout_weight="1">
+
+                            <ScrollView
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:fadingEdgeLength="20dp"
+                                android:overScrollMode="ifContentScrolls"
+                                android:requiresFadingEdge="vertical"
+                                android:scrollbars="none">
 
                                 <LinearLayout
-                                    android:layout_width="match_parent"
-                                    android:layout_height="0dp"
-                                    android:layout_weight="1"
-                                    android:gravity="center_vertical"
-                                    android:orientation="horizontal">
-
-                                    <FrameLayout
-                                        android:id="@+id/urinth_perf_chip"
-                                        android:layout_width="26dp"
-                                        android:layout_height="26dp"
-                                        android:background="@drawable/urinth_perf_chip_bg">
-
-                                        <ImageView
-                                            android:id="@+id/urinth_perf_icon"
-                                            android:layout_width="14dp"
-                                            android:layout_height="14dp"
-                                            android:layout_gravity="center"
-                                            android:contentDescription="@null"
-                                            android:src="@drawable/ic_urinth_bolt" />
-                                    </FrameLayout>
-
-                                    <TextView
-                                        android:layout_width="0dp"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginStart="8dp"
-                                        android:layout_weight="1"
-                                        android:letterSpacing="0.04"
-                                        android:singleLine="true"
-                                        android:text="@string/urinth_perf_title"
-                                        android:textColor="#1B2733"
-                                        android:textSize="12sp"
-                                        android:textStyle="bold" />
-
-                                    <TextView
-                                        android:id="@+id/urinth_perf_state"
-                                        android:layout_width="wrap_content"
-                                        android:layout_height="wrap_content"
-                                        android:background="@drawable/urinth_perf_pill_bg"
-                                        android:drawablePadding="4dp"
-                                        android:drawableStart="@drawable/urinth_perf_dot"
-                                        android:gravity="center_vertical"
-                                        android:letterSpacing="0.08"
-                                        android:paddingStart="7dp"
-                                        android:paddingTop="2dp"
-                                        android:paddingEnd="8dp"
-                                        android:paddingBottom="2dp"
-                                        android:singleLine="true"
-                                        android:text="@string/urinth_perf_state_off"
-                                        android:textColor="#6B7A87"
-                                        android:textSize="8sp"
-                                        android:textStyle="bold" />
-                                </LinearLayout>
-
-                                <TextView
-                                    android:id="@+id/urinth_perf_note"
+                                    android:id="@+id/urinth_activity_list"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="4dp"
-                                    android:ellipsize="end"
-                                    android:maxLines="2"
-                                    android:text="@string/urinth_perf_note"
-                                    android:textColor="#5B6B78"
-                                    android:textSize="9sp" />
-                            </LinearLayout>
+                                    android:orientation="vertical" />
+                            </ScrollView>
+
+                            <TextView
+                                android:id="@+id/urinth_activity_empty"
+                                style="@style/UrinthText.Secondary"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:gravity="center"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="12dp"
+                                android:text="@string/urinth_activity_empty"
+                                android:visibility="gone" />
                         </FrameLayout>
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Screens opened from the sidebar, the top bar or the hero (settings, editor, browsers). -->
+            <!-- Screens opened from the navigation rail, the top bar or the hero (settings, editor, browsers). -->
             <FrameLayout
                 android:id="@+id/urinth_center_container"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="#FFF3F6FB"
+                android:background="@color/urinth_page"
                 android:visibility="gone" />
         </FrameLayout>
     </LinearLayout>

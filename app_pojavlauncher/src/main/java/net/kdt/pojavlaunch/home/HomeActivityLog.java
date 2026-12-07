@@ -11,7 +11,7 @@ import java.util.List;
 
 /**
  * On-device log of what happened in the launcher: games played, installations created and
- * launcher updates. Shown in the home screen's Recent Activity card.
+ * launcher updates. Shown in the home screen's Recent activity card.
  */
 public final class HomeActivityLog {
     public static final String TYPE_PLAY = "play";
@@ -137,7 +137,7 @@ public final class HomeActivityLog {
                 prefs.edit().putString(KEY_LAST_VERSION, current).apply();
             } else if (!last.equals(current)) {
                 prefs.edit().putString(KEY_LAST_VERSION, current).apply();
-                record(context, TYPE_UPDATE, "Updated launcher to " + current);
+                record(context, TYPE_UPDATE, context.getString(git.artdeell.mojo.R.string.urinth_updated, current));
             }
         } catch (PackageManager.NameNotFoundException | RuntimeException ignored) {
             // Without the package info there is simply no update entry.

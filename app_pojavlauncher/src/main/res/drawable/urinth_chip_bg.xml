@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pale accent square: behind a card's header icon and around small counts. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/urinth_accent_tint" />
+    <corners android:radius="@dimen/urinth_radius_chip" />
+</shape>

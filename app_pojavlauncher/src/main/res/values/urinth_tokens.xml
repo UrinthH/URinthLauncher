@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Design tokens for the home screen, the dialogs and Settings.
+     The neutral colours and the default accent (emerald) have the same values as SettingsStyle, and
+     UrinthTokensTest fails if the two drift apart. The accent shades (fill, tint, text) are only the
+     defaults: AccentShades works them out again for whichever accent is chosen in Settings. -->
+<resources>
+    <!-- Surfaces -->
+    <color name="urinth_page">#FFF6F8FA</color>
+    <color name="urinth_surface">#FFFFFFFF</color>
+    <color name="urinth_border">#FFE4E8EE</color>
+    <color name="urinth_divider">#FFEEF1F5</color>
+
+    <!-- Text. Every pair below reads at 4.5:1 or better on the surface it is used on, except
+         urinth_text_disabled, which is only for controls that are switched off. -->
+    <color name="urinth_text">#FF101828</color>
+    <color name="urinth_text_secondary">#FF475467</color>
+    <color name="urinth_text_muted">#FF667085</color>
+    <color name="urinth_text_disabled">#FF98A2B3</color>
+
+    <!-- Accent: the colour itself, a darker fill for buttons with white text, a pale tint for
+         selected backgrounds, and a dark shade for text that sits on that tint. -->
+    <color name="urinth_accent">#FF12A35E</color>
+    <color name="urinth_accent_fill">#FF0F874E</color>
+    <color name="urinth_accent_tint">#FFE3F4EC</color>
+    <color name="urinth_accent_text">#FF0D7745</color>
+    <color name="urinth_on_accent">#FFFFFFFF</color>
+
+    <color name="urinth_danger">#FFD92D20</color>
+
+    <!-- Controls that sit on a photo -->
+    <color name="urinth_glass">#99101828</color>
+    <color name="urinth_glass_border">#33FFFFFF</color>
+    <color name="urinth_on_photo">#FFFFFFFF</color>
+
+    <!-- Shape -->
+    <dimen name="urinth_radius_card">14dp</dimen>
+    <dimen name="urinth_radius_control">12dp</dimen>
+    <dimen name="urinth_radius_chip">8dp</dimen>
+    <dimen name="urinth_radius_pill">20dp</dimen>
+
+    <!-- Spacing and sizes -->
+    <dimen name="urinth_gap">12dp</dimen>
+    <dimen name="urinth_card_pad">12dp</dimen>
+    <dimen name="urinth_row_height">44dp</dimen>
+    <dimen name="urinth_control_height">40dp</dimen>
+    <!-- Width of the right-hand column (performance and recent activity), so both rows line up -->
+    <dimen name="urinth_side_column">232dp</dimen>
+</resources>

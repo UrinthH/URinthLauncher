@@ -54,6 +54,7 @@ import net.kdt.pojavlaunch.tasks.DataMigrator;
 import net.kdt.pojavlaunch.game.renderer.GraphicsApi;
 import net.kdt.pojavlaunch.game.renderer.RendererApiPolicy;
 import net.kdt.pojavlaunch.game.renderer.PerformanceMobileGluesGuard;
+import net.kdt.pojavlaunch.game.renderer.PerformanceStatus;
 import net.kdt.pojavlaunch.game.renderer.RendererCache;
 import net.kdt.pojavlaunch.game.renderer.RendererChoices;
 import net.kdt.pojavlaunch.game.renderer.def.Renderers;
@@ -341,16 +342,29 @@ public class LauncherPreferenceFragment extends PreferenceFragmentCompat impleme
         Preference status = findPreference("performance_status");
         Preference get = findPreference("perf_mobileglues_get");
         if (status == null) return;
-        boolean usable = RendererCache.isMobileGluesUsable(context);
-        // A launch that used MobileGlues and then stopped with an error soon after starting holds the swap
-        // back for a while (PerformanceMobileGluesGuard); the row says so.
-        boolean failed = usable && PerformanceMobileGluesGuard.lastSwapFailed(context);
-        // MobileGlues is an OpenGL renderer: with Vulkan selected the game uses Zink, and the row says that.
-        boolean vulkan = RendererApiPolicy.isVulkan(LauncherPreferences.PREF_RENDERER);
-        status.setSummary(vulkan ? R.string.urinth_set_perf_vulkan
-                : failed ? R.string.urinth_set_perf_mg_failed
-                : usable ? R.string.urinth_set_perf_mg_found : R.string.urinth_set_perf_mg_missing);
-        if (get != null) get.setVisible(!usable && !vulkan);
+        // The same decision the home screen's Performance card makes (PerformanceStatus). MobileGlues is an
+        // OpenGL renderer, so with Vulkan selected the game uses Zink; a launch that used MobileGlues and then
+        // stopped with an error soon after starting holds the swap back for a while (PerformanceMobileGluesGuard).
+        PerformanceStatus state = PerformanceStatus.resolve(
+                RendererApiPolicy.isVulkan(LauncherPreferences.PREF_RENDERER),
+                RendererCache.isMobileGluesUsable(context),
+                PerformanceMobileGluesGuard.lastSwapFailed(context));
+        switch (state) {
+            case VULKAN:
+                status.setSummary(R.string.urinth_set_perf_vulkan);
+                break;
+            case PAUSED:
+                status.setSummary(R.string.urinth_set_perf_mg_failed);
+                break;
+            case MOBILEGLUES:
+                status.setSummary(R.string.urinth_set_perf_mg_found);
+                break;
+            case PLUGIN_MISSING:
+            default:
+                status.setSummary(R.string.urinth_set_perf_mg_missing);
+                break;
+        }
+        if (get != null) get.setVisible(state == PerformanceStatus.PLUGIN_MISSING);
     }
 
     private void showMessage(int title, CharSequence message) {

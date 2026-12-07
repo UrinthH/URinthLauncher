@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Darkens only the lower part of the hero photo, so the controls on it stay readable
+     and the logo and artwork at the top are left alone. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="90" android:startColor="#B3101828" android:centerColor="#4D101828" android:endColor="#00101828" android:type="linear" />
+</shape>

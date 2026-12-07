@@ -1,5 +1,6 @@
 package net.kdt.pojavlaunch.home;
 
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -18,6 +19,41 @@ public final class InstallationLabels {
         if (minecraft == null) return null;
         String id = versionId.trim();
         return minecraft.equals(id) ? id : minecraft + " \u00b7 " + id;
+    }
+
+    /**
+     * The mod loader named in a version id: "Fabric", "Forge", "NeoForge", "Quilt" or "OptiFine". Null for
+     * plain Minecraft, so a list can show just the version.
+     */
+    public static String loader(String versionId) {
+        if (versionId == null) return null;
+        String id = versionId.toLowerCase(Locale.ROOT);
+        if (id.contains("neoforge")) return "NeoForge";
+        if (id.contains("forge")) return "Forge";
+        if (id.contains("quilt")) return "Quilt";
+        if (id.contains("fabric")) return "Fabric";
+        if (id.contains("optifine")) return "OptiFine";
+        return null;
+    }
+
+    /**
+     * Second line of an installation row: the loader and the Minecraft version ("Fabric \u00b7 1.21.4"), or only
+     * the version for plain Minecraft. Null when there is no version id.
+     */
+    public static String summary(String versionId) {
+        String minecraft = minecraftVersion(versionId);
+        if (minecraft == null) return null;
+        String loader = loader(versionId);
+        return loader == null ? minecraft : loader + " \u00b7 " + minecraft;
+    }
+
+    /**
+     * Text of the installation button on the hero: the name, with the version added after it unless the name
+     * already contains it ("Fabric 1.21.4" stays as it is, "BoholMC" becomes "BoholMC \u00b7 1.21.11").
+     */
+    public static String chooserText(String name, String version) {
+        if (version == null || version.isEmpty() || name.contains(version)) return name;
+        return name + " \u00b7 " + version;
     }
 
     /** The name to show for an installation: its name, else its version id, else a fixed fallback. */

@@ -3,18 +3,25 @@ package net.kdt.pojavlaunch.fragments;
 import net.kdt.pojavlaunch.downloads.DownloadCategory;
 import net.kdt.pojavlaunch.downloads.ui.DownloadsFragment;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
+import android.graphics.Typeface;
 import android.text.Spannable;
 import android.text.SpannableString;
+import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.FragmentActivity;
 
 import net.kdt.pojavlaunch.LauncherActivity;
@@ -25,14 +32,21 @@ import net.kdt.pojavlaunch.authenticator.accounts.Accounts;
 import net.kdt.pojavlaunch.extra.ExtraConstants;
 import net.kdt.pojavlaunch.extra.ExtraCore;
 import net.kdt.pojavlaunch.extra.ExtraListener;
+import net.kdt.pojavlaunch.game.renderer.PerformanceMobileGluesGuard;
+import net.kdt.pojavlaunch.game.renderer.PerformanceStatus;
+import net.kdt.pojavlaunch.game.renderer.RendererApiPolicy;
+import net.kdt.pojavlaunch.game.renderer.RendererCache;
 import net.kdt.pojavlaunch.home.HomeActivityLog;
+import net.kdt.pojavlaunch.home.HomeFacts;
+import net.kdt.pojavlaunch.home.InstallationLabels;
 import net.kdt.pojavlaunch.instances.DisplayInstance;
 import net.kdt.pojavlaunch.instances.Instance;
-import net.kdt.pojavlaunch.home.InstallationLabels;
 import net.kdt.pojavlaunch.instances.InstanceIconProvider;
 import net.kdt.pojavlaunch.instances.Instances;
 import net.kdt.pojavlaunch.prefs.LauncherPreferences;
+import net.kdt.pojavlaunch.prefs.screens.AccentShades;
 import net.kdt.pojavlaunch.prefs.screens.LauncherPreferenceFragment;
+import net.kdt.pojavlaunch.prefs.screens.SettingsStyle;
 
 import java.text.DateFormat;
 import java.util.ArrayList;
@@ -47,36 +61,50 @@ import git.artdeell.mojo.R;
  * settings and browsers open in the centre host, and account changes use Accounts.
  */
 public final class UrinthHomeController {
-    /** The home page does not scroll, so the lists show only what fits the card: one installation and three activity rows. */
-    private static final int MAX_HOME_ACTIVITY = 3;
-    private static final int GREEN = 0xFF1FC77A;
+    /** The activity card lists the latest few entries; it scrolls when they do not all fit. */
+    private static final int MAX_HOME_ACTIVITY = 5;
 
     private final FragmentActivity activity;
     private final MainMenuFragment host;
     private final Context context;
+    private final View root;
 
     private final View sidebar;
+    private final View heroCard;
+    private final View installationsCard;
+    private final View activityCard;
     private final TextView statusText;
+    private final View statusDot;
     private final TextView playButton;
     private final TextView lastPlayedName;
+    private final TextView brand;
     private final TextView accountName;
     private final TextView accountStatus;
     private final ImageView accountAvatar;
     private final LinearLayout installationsList;
     private final TextView installationsEmpty;
+    private final TextView installationsCount;
+    private final LinearLayout activityList;
+    private final TextView activityEmpty;
     private final View perfPanel;
     private final ImageView perfIcon;
-    private final View perfChip;
     private final TextView perfState;
-    private final TextView perfNote;
+    private final TextView perfRendererValue;
+    private final TextView perfRendererNote;
+    private final TextView perfMemoryValue;
 
     private List<DisplayInstance> instances = new ArrayList<>();
+    private List<HomeActivityLog.Entry> activityEntries = new ArrayList<>();
+    /** Null until the first read has finished; the renderer line stays empty until then. */
+    private PerformanceStatus performanceStatus;
     private Account currentAccount;
     private Account[] savedAccounts = new Account[0];
     private Bitmap avatar;
     private boolean released;
+    /** True once the first read of accounts, installations and activity has been shown. */
+    private boolean loaded;
     /** The sidebar categories, in the same order as the layout, for the active-highlight. */
-    private View navHome, navNews, navInstallations, navSettings;
+    private final View navHome, navNews, navInstallations, navSettings;
 
     private final ExtraListener<Boolean> accountRefreshListener = (key, value) -> {
         refresh();
@@ -87,36 +115,46 @@ public final class UrinthHomeController {
         this.activity = activity;
         this.host = host;
         this.context = root.getContext();
+        this.root = root;
 
         sidebar = root.findViewById(R.id.urinth_sidebar);
+        heroCard = root.findViewById(R.id.urinth_hero_card);
+        installationsCard = root.findViewById(R.id.urinth_installations_card);
+        activityCard = root.findViewById(R.id.urinth_activity_card);
         statusText = root.findViewById(R.id.urinth_status_text);
+        statusDot = root.findViewById(R.id.urinth_status_dot);
         playButton = root.findViewById(R.id.urinth_play);
         lastPlayedName = root.findViewById(R.id.urinth_last_played_name);
+        brand = root.findViewById(R.id.urinth_brand);
         accountName = root.findViewById(R.id.urinth_account_name);
         accountStatus = root.findViewById(R.id.urinth_account_status);
         accountAvatar = root.findViewById(R.id.urinth_account_avatar);
         installationsList = root.findViewById(R.id.urinth_installations_list);
         installationsEmpty = root.findViewById(R.id.urinth_installations_empty);
+        installationsCount = root.findViewById(R.id.urinth_installations_count);
+        activityList = root.findViewById(R.id.urinth_activity_list);
+        activityEmpty = root.findViewById(R.id.urinth_activity_empty);
         perfPanel = root.findViewById(R.id.urinth_perf_panel);
         perfIcon = root.findViewById(R.id.urinth_perf_icon);
-        perfChip = root.findViewById(R.id.urinth_perf_chip);
         perfState = root.findViewById(R.id.urinth_perf_state);
-        perfNote = root.findViewById(R.id.urinth_perf_note);
-        renderPerformanceMode();
-
-        colourUltra(root.findViewById(R.id.urinth_brand));
-        // The hero brand/tagline text view was removed from the layout — branding is
-        // now baked into the hero photo itself, so there's nothing left here to colour.
-        setPhoto(root.findViewById(R.id.urinth_hero_image), "urinth_photo_hero");
-        setPhoto(root.findViewById(R.id.urinth_banner_image), "urinth_photo_banner");
+        perfRendererValue = root.findViewById(R.id.urinth_perf_renderer_value);
+        perfRendererNote = root.findViewById(R.id.urinth_perf_renderer_note);
+        perfMemoryValue = root.findViewById(R.id.urinth_perf_memory_value);
         navHome = root.findViewById(R.id.urinth_nav_home);
         navNews = root.findViewById(R.id.urinth_nav_news);
         navInstallations = root.findViewById(R.id.urinth_nav_installations);
         navSettings = root.findViewById(R.id.urinth_nav_settings);
-        markHomeActive();
 
+        ImageView heroImage = root.findViewById(R.id.urinth_hero_image);
+        setPhoto(heroImage, "urinth_photo_hero");
+        UrinthHomeTheme.cropHero(heroImage);
+        UrinthHomeTheme.fitHeroControls(heroCard, playButton, lastPlayedName);
+
+        applyAccent();
+        setActiveNav(navHome);
+        renderPerformance();
         bindActions(root);
-        bindNews(root);
+        playEntrance();
         ExtraCore.addExtraListener(ExtraConstants.REFRESH_ACCOUNT_SPINNER, accountRefreshListener);
         HomeActivityLog.recordLauncherUpdateIfNeeded(context);
         refresh();
@@ -133,12 +171,46 @@ public final class UrinthHomeController {
 
     public void resumeMusic() {}
 
+    /** The accent colour chosen under Settings > Appearance. */
+    private int accent() {
+        return SettingsStyle.accentColor(LauncherPreferences.DEFAULT_PREF);
+    }
+
+    private int color(int res) {
+        return ContextCompat.getColor(context, res);
+    }
+
+    /** Colours the accent parts of the page. Runs again when the page comes back from Settings. */
+    private void applyAccent() {
+        int accent = accent();
+        UrinthHomeTheme.apply(root, accent);
+        colourUltra(brand, accent);
+    }
+
+    /**
+     * The parts of the page appear one after another with a short fade and rise. Skipped with "Reduce
+     * motion", which also removes the press animation of the controls.
+     */
+    private void playEntrance() {
+        if (UrinthMotion.reduced()) {
+            UrinthMotion.removePressFeedback(playButton, root.findViewById(R.id.urinth_last_played_btn),
+                    root.findViewById(R.id.urinth_explore_worlds), root.findViewById(R.id.urinth_account_card),
+                    navHome, navNews, navInstallations, navSettings);
+            return;
+        }
+        float density = context.getResources().getDisplayMetrics().density;
+        View[] parts = {sidebar, heroCard, perfPanel, installationsCard, activityCard};
+        UrinthMotion.enter(parts[0], 0, -10 * density, 0f);
+        for (int i = 1; i < parts.length; i++) {
+            UrinthMotion.enter(parts[i], i, 0f, 10 * density);
+        }
+        UrinthMotion.settleAfter(root, parts.length, parts);
+    }
+
     private void bindActions(View root) {
         root.findViewById(R.id.urinth_menu_btn).setOnClickListener(v ->
                 sidebar.setVisibility(sidebar.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
 
-        // Accounts are reached from the account card itself now that the top bar's icon row
-        // (folder/people/download/settings/more) was replaced with the credit line.
         root.findViewById(R.id.urinth_account_card).setOnClickListener(v -> showAccountPicker());
 
         // Home closes any screen opened over the page; the page itself is always the home screen.
@@ -148,14 +220,8 @@ public final class UrinthHomeController {
         });
         // "Installations" is the entry point for creating a new one (pick Vanilla/a loader);
         // managing an existing installation happens from its row on the home card below.
-        navInstallations.setOnClickListener(v -> {
-            setActiveNav(navInstallations);
-            if (host != null) {
-                host.showCenterFragment(ProfileTypeSelectFragment.class, ProfileTypeSelectFragment.TAG, null);
-            } else {
-                toast(R.string.urinth_not_set_up);
-            }
-        });
+        navInstallations.setOnClickListener(v -> openCreateInstallation());
+        root.findViewById(R.id.urinth_installations_new).setOnClickListener(v -> openCreateInstallation());
         // Downloads (mods, packs, shaders, modpacks...); its Servers tab is where the servers list lives.
         navNews.setOnClickListener(v -> openDownloads(DownloadCategory.MODS, navNews));
         navSettings.setOnClickListener(v -> {
@@ -163,66 +229,28 @@ public final class UrinthHomeController {
             openSettings();
         });
 
-        root.findViewById(R.id.urinth_news_all).setOnClickListener(v -> toast(R.string.urinth_news_not_set_up));
-        root.findViewById(R.id.urinth_news_1).setOnClickListener(v -> toast(R.string.urinth_news_not_set_up));
-        root.findViewById(R.id.urinth_news_2).setOnClickListener(v -> toast(R.string.urinth_news_not_set_up));
-        root.findViewById(R.id.urinth_news_3).setOnClickListener(v -> toast(R.string.urinth_news_not_set_up));
-
         playButton.setOnClickListener(v -> launch(pickPlayTarget()));
         root.findViewById(R.id.urinth_last_played_btn).setOnClickListener(this::showLastPlayedMenu);
         root.findViewById(R.id.urinth_explore_worlds).setOnClickListener(v -> openBrowser("world"));
-        root.findViewById(R.id.urinth_addons_btn).setOnClickListener(v -> openDownloads(DownloadCategory.MODS, navNews));
-
-        root.findViewById(R.id.urinth_link_quick).setOnClickListener(v -> toast(R.string.urinth_not_set_up));
-        root.findViewById(R.id.urinth_link_website).setOnClickListener(v -> toast(R.string.urinth_not_set_up));
-        root.findViewById(R.id.urinth_link_discord).setOnClickListener(v -> toast(R.string.urinth_not_set_up));
-        root.findViewById(R.id.urinth_link_docs).setOnClickListener(v -> toast(R.string.urinth_not_set_up));
     }
 
-    /** Highlights the given sidebar category and un-highlights the rest. */
+    /** Highlights the given sidebar category and un-highlights the rest (their colours follow the selected state). */
     private void setActiveNav(View active) {
         View[] all = {navHome, navNews, navInstallations, navSettings};
         for (View item : all) {
-            if (item == null) continue;
-            boolean on = item == active;
-            item.setBackgroundResource(on ? R.drawable.urinth_nav_active : R.drawable.urinth_nav_idle);
-            if (item instanceof LinearLayout) {
-                LinearLayout row = (LinearLayout) item;
-                for (int i = 0; i < row.getChildCount(); i++) {
-                    View child = row.getChildAt(i);
-                    if (child instanceof ImageView) {
-                        ((ImageView) child).setColorFilter(on ? 0xFF14A765 : 0xFF6B7A87);
-                    } else if (child instanceof TextView) {
-                        ((TextView) child).setTextColor(on ? 0xFF0F6B43 : 0xFF2A3742);
-                    }
-                }
-            }
+            if (item != null) item.setSelected(item == active);
         }
     }
 
     /** Moves the sidebar highlight back to Home, e.g. once a screen opened over the page closes. */
     public void markHomeActive() {
-        if (navHome != null) setActiveNav(navHome);
+        setActiveNav(navHome);
+        // The accent may have been changed in Settings in the meantime.
+        applyAccent();
+        if (loaded) renderActivity();
     }
 
-    /** Placeholder news cards until a news feed is connected. Dates say "Not set up yet" rather than inventing one. */
-    private void bindNews(View root) {
-        bindNewsCard(root.findViewById(R.id.urinth_news_1), "urinth_photo_news_1",
-                R.string.urinth_news_1_title, R.string.urinth_news_1_desc);
-        bindNewsCard(root.findViewById(R.id.urinth_news_2), "urinth_photo_news_2",
-                R.string.urinth_news_2_title, R.string.urinth_news_2_desc);
-        bindNewsCard(root.findViewById(R.id.urinth_news_3), "urinth_photo_news_3",
-                R.string.urinth_news_3_title, R.string.urinth_news_3_desc);
-    }
-
-    private void bindNewsCard(View card, String photoName, int title, int description) {
-        setPhoto((ImageView) card.findViewById(R.id.urinth_news_image), photoName);
-        ((TextView) card.findViewById(R.id.urinth_news_title)).setText(title);
-        ((TextView) card.findViewById(R.id.urinth_news_desc)).setText(description);
-        ((TextView) card.findViewById(R.id.urinth_news_date)).setText(R.string.urinth_not_set_up);
-    }
-
-    /** Reads accounts, instances and activity off the UI thread, then updates the screen. */
+    /** Reads accounts, instances, activity and the renderer state off the UI thread, then updates the screen. */
     public void refresh() {
         if (released) return;
         PojavApplication.sExecutorService.execute(() -> {
@@ -248,6 +276,9 @@ public final class UrinthHomeController {
             } catch (Exception ignored) {
                 // Keep the screen usable if the instance folder is unavailable.
             }
+            final PerformanceStatus status = readPerformanceStatus();
+            final List<HomeActivityLog.Entry> entries =
+                    new ArrayList<>(HomeActivityLog.recent(context, MAX_HOME_ACTIVITY));
             final Account currentResult = account;
             final Account[] accountsResult = accounts;
             final Bitmap faceResult = face;
@@ -257,18 +288,38 @@ public final class UrinthHomeController {
                 savedAccounts = accountsResult;
                 avatar = faceResult;
                 instances = loaded;
+                performanceStatus = status;
+                activityEntries = entries;
+                loaded = true;
                 render();
             });
         });
     }
 
+    /** Which renderer the next launch uses; the same decision the Settings row makes (PerformanceStatus). */
+    private PerformanceStatus readPerformanceStatus() {
+        boolean vulkan = RendererApiPolicy.isVulkan(LauncherPreferences.PREF_RENDERER);
+        boolean usable = false;
+        boolean failed = false;
+        try {
+            usable = RendererCache.isMobileGluesUsable(context);
+            failed = PerformanceMobileGluesGuard.lastSwapFailed(context);
+        } catch (RuntimeException ignored) {
+            // Only the label depends on this: without the answer the card says the plugin is missing, as Settings does.
+        }
+        return PerformanceStatus.resolve(vulkan, usable, failed);
+    }
+
     private void render() {
         renderAccount();
         renderInstallations();
-        renderPerformanceMode();
+        renderPerformance();
+        renderActivity();
         renderLastPlayed();
 
-        statusText.setText(instances.isEmpty() ? R.string.urinth_status_none : R.string.urinth_status_ready);
+        boolean ready = !instances.isEmpty();
+        statusText.setText(ready ? R.string.urinth_status_ready : R.string.urinth_status_none);
+        statusDot.setSelected(ready);
     }
 
     private void renderAccount() {
@@ -292,8 +343,7 @@ public final class UrinthHomeController {
         } else {
             String version = latestLabel(target.versionId);
             if (version == null) version = InstallationLabels.minecraftVersion(target.versionId);
-            lastPlayedName.setText(version == null ? labelFor(target)
-                    : context.getString(R.string.urinth_last_played_with_version, labelFor(target), version));
+            lastPlayedName.setText(InstallationLabels.chooserText(labelFor(target), version));
         }
     }
 
@@ -306,31 +356,88 @@ public final class UrinthHomeController {
             ((ImageView) row.findViewById(R.id.urinth_row_icon)).setImageDrawable(
                     InstanceIconProvider.fetchIcon(context.getResources(), instance));
             ((TextView) row.findViewById(R.id.urinth_row_name)).setText(labelFor(instance));
-            String version = instance.versionId == null ? "" : instance.versionId;
-            ((TextView) row.findViewById(R.id.urinth_row_version))
-                    .setText(context.getString(R.string.urinth_row_version, version));
-            // The hero Play button already starts this installation; the row's own Play button
-            // was removed (item_urinth_installation.xml) so only Edit (the 3-dot menu) is left.
-            row.findViewById(R.id.urinth_row_more).setOnClickListener(v -> openEditor(instance));
+            ((TextView) row.findViewById(R.id.urinth_row_version)).setText(summaryFor(instance));
+            // The Play button above already starts the chosen installation, so a row only opens its editor.
             row.setOnClickListener(v -> openEditor(instance));
             installationsList.addView(row);
         }
         installationsEmpty.setVisibility(instances.isEmpty() ? View.VISIBLE : View.GONE);
+        installationsCount.setText(String.valueOf(instances.size()));
+        installationsCount.setVisibility(instances.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     /**
      * The Performance card only reports: Performance Mode is always on (see PerformanceProfile), so there is
-     * nothing to switch. It shows the state in the same style the "on" button used to have.
+     * nothing to switch. It shows what the next launch uses, the same facts Settings lists.
      */
-    private void renderPerformanceMode() {
+    private void renderPerformance() {
         boolean on = LauncherPreferences.PREF_PERFORMANCE_MODE;
-        perfPanel.setSelected(on);
-        perfChip.setSelected(on);
         perfState.setSelected(on);
         perfState.setText(on ? R.string.urinth_perf_state_on : R.string.urinth_perf_state_off);
-        perfState.setTextColor(on ? 0xFF14A765 : 0xFF6B7A87);
-        perfNote.setText(R.string.urinth_perf_note);
-        perfIcon.setAlpha(on ? 1f : 0.7f);
+        perfIcon.setAlpha(on ? 1f : 0.6f);
+
+        int renderer = 0;
+        int note = 0;
+        if (!on) {
+            renderer = R.string.urinth_perf_renderer_ltw;
+        } else if (performanceStatus != null) {
+            switch (performanceStatus) {
+                case VULKAN:
+                    renderer = R.string.urinth_perf_renderer_vulkan;
+                    break;
+                case MOBILEGLUES:
+                    renderer = R.string.urinth_perf_renderer_mobileglues;
+                    note = R.string.urinth_perf_renderer_mobileglues_note;
+                    break;
+                case PAUSED:
+                    renderer = R.string.urinth_perf_renderer_ltw;
+                    note = R.string.urinth_perf_renderer_paused_note;
+                    break;
+                case PLUGIN_MISSING:
+                default:
+                    renderer = R.string.urinth_perf_renderer_ltw;
+                    note = R.string.urinth_perf_renderer_missing_note;
+                    break;
+            }
+        }
+        if (renderer == 0) perfRendererValue.setText("");
+        else perfRendererValue.setText(renderer);
+        if (note == 0) {
+            perfRendererNote.setVisibility(View.GONE);
+        } else {
+            perfRendererNote.setText(note);
+            perfRendererNote.setVisibility(View.VISIBLE);
+        }
+
+        int megabytes = LauncherPreferences.PREF_RAM_ALLOCATION;
+        perfMemoryValue.setText(HomeFacts.inGigabytes(megabytes)
+                ? context.getString(R.string.urinth_perf_memory_gb, HomeFacts.gigabytes(megabytes))
+                : context.getString(R.string.urinth_perf_memory_mb, megabytes));
+    }
+
+    private void renderActivity() {
+        activityList.removeAllViews();
+        LayoutInflater inflater = LayoutInflater.from(context);
+        long now = System.currentTimeMillis();
+        int accent = accent();
+        float density = context.getResources().getDisplayMetrics().density;
+        for (HomeActivityLog.Entry entry : activityEntries) {
+            View row = inflater.inflate(R.layout.item_urinth_activity, activityList, false);
+            ImageView icon = row.findViewById(R.id.urinth_activity_icon);
+            icon.setImageResource(activityIcon(entry.type));
+            UrinthHomeTheme.chip(icon, accent, density);
+            ((TextView) row.findViewById(R.id.urinth_activity_text)).setText(entry.text);
+            ((TextView) row.findViewById(R.id.urinth_activity_age)).setText(ageLabel(now, entry.timeMillis));
+            activityList.addView(row);
+        }
+        activityEmpty.setVisibility(activityEntries.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    private static int activityIcon(String type) {
+        if (HomeActivityLog.TYPE_PLAY.equals(type)) return R.drawable.ic_urinth_play;
+        if (HomeActivityLog.TYPE_INSTALL.equals(type)) return R.drawable.ic_urinth_plus;
+        if (HomeActivityLog.TYPE_UPDATE.equals(type)) return R.drawable.ic_urinth_refresh;
+        return R.drawable.ic_urinth_clock;
     }
 
     private String ageLabel(long now, long then) {
@@ -383,21 +490,30 @@ public final class UrinthHomeController {
         }
     }
 
+    private void openCreateInstallation() {
+        setActiveNav(navInstallations);
+        if (host != null) {
+            host.showCenterFragment(ProfileTypeSelectFragment.class, ProfileTypeSelectFragment.TAG, null);
+        } else {
+            toast(R.string.urinth_screen_unavailable);
+        }
+    }
+
     private void openSettings() {
         if (host != null) {
             host.showCenterFragment(LauncherPreferenceFragment.class, LauncherActivity.SETTING_FRAGMENT_TAG, null);
         } else {
-            toast(R.string.urinth_not_set_up);
+            toast(R.string.urinth_screen_unavailable);
         }
     }
 
-    /** While a settings or manager screen is open the falling specks fade back, so they do not cross the text. */
+    /** Kept so the host can still tell the home screen that a screen is open over it. */
     public void setCenterOpen(boolean open) {
     }
 
     private void openDownloads(DownloadCategory category, View nav) {
         if (host == null) {
-            toast(R.string.urinth_not_set_up);
+            toast(R.string.urinth_screen_unavailable);
             return;
         }
         setActiveNav(nav);
@@ -408,7 +524,7 @@ public final class UrinthHomeController {
 
     private void openBrowser(String category) {
         if (host == null) {
-            toast(R.string.urinth_not_set_up);
+            toast(R.string.urinth_screen_unavailable);
             return;
         }
         android.os.Bundle args = new android.os.Bundle();
@@ -440,6 +556,14 @@ public final class UrinthHomeController {
             versionName = context.getString(R.string.profiles_latest_snapshot);
         return InstallationLabels.displayName(instance.name, versionName,
                 context.getString(R.string.urinth_installation_unnamed));
+    }
+
+    /** Second line of an installation row: loader and Minecraft version, or what is going on when there is no version yet. */
+    private String summaryFor(DisplayInstance instance) {
+        String latest = latestLabel(instance.versionId);
+        if (latest != null) return latest;
+        String summary = InstallationLabels.summary(instance.versionId);
+        return summary != null ? summary : context.getString(R.string.urinth_installation_setting_up);
     }
 
     /** Opens the chooser on a fresh read of the installations, so new installs are always in it. */
@@ -474,10 +598,7 @@ public final class UrinthHomeController {
         for (DisplayInstance instance : instances) {
             if (instance == null) continue;
             String title = labelFor(instance);
-            String subtitle = instance.versionId == null || instance.versionId.trim().isEmpty()
-                    ? context.getString(R.string.urinth_installation_setting_up)
-                    : (latestLabel(instance.versionId) != null ? latestLabel(instance.versionId)
-                            : InstallationLabels.subtitle(instance.versionId));
+            String subtitle = summaryFor(instance);
             String duplicateKey = title + "|" + subtitle;
             Integer count = seen.get(duplicateKey);
             seen.put(duplicateKey, count == null ? 1 : count + 1);
@@ -494,17 +615,8 @@ public final class UrinthHomeController {
     /** One installation in the chooser: loader icon, name, version underneath, tick when current. */
     private void addInstallationRow(LinearLayout container, DisplayInstance instance, String title,
                                     String subtitle, boolean highlighted, View.OnClickListener onClick) {
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        row.setBackgroundResource(highlighted ? R.drawable.urinth_dialog_row_current_bg : R.drawable.urinth_dialog_row_bg);
-        row.setPadding(dpToPx(12), dpToPx(10), dpToPx(12), dpToPx(10));
-        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        rowParams.topMargin = dpToPx(2);
-        rowParams.bottomMargin = dpToPx(2);
-        row.setLayoutParams(rowParams);
-        row.setOnClickListener(onClick);
+        int accentText = AccentShades.text(accent());
+        LinearLayout row = dialogRowContainer(highlighted, onClick);
 
         ImageView icon = new ImageView(context);
         icon.setImageDrawable(InstanceIconProvider.fetchIcon(context.getResources(), instance));
@@ -517,28 +629,23 @@ public final class UrinthHomeController {
         TextView name = new TextView(context);
         name.setText(title);
         name.setSingleLine(true);
-        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        name.setTextColor(highlighted ? 0xFF0F8A52 : 0xFF1B2733);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setTextColor(highlighted ? accentText : color(R.color.urinth_text));
         name.setTextSize(14f);
+        name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         texts.addView(name);
         if (subtitle != null) {
             TextView version = new TextView(context);
             version.setText(subtitle);
             version.setSingleLine(true);
-            version.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            version.setTextColor(0xFF6B7A87);
-            version.setTextSize(11f);
+            version.setEllipsize(TextUtils.TruncateAt.END);
+            version.setTextColor(color(R.color.urinth_text_muted));
+            version.setTextSize(12f);
             texts.addView(version);
         }
         row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        if (highlighted) {
-            ImageView check = new ImageView(context);
-            check.setImageResource(R.drawable.ic_urinth_check);
-            LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(dpToPx(16), dpToPx(16));
-            checkParams.leftMargin = dpToPx(8);
-            row.addView(check, checkParams);
-        }
+        if (highlighted) addCheck(row, accentText);
         container.addView(row);
     }
 
@@ -565,7 +672,7 @@ public final class UrinthHomeController {
     }
 
     private void confirmDeleteAccount(Account account) {
-        new AlertDialog.Builder(activity)
+        AlertDialog dialog = new AlertDialog.Builder(activity, R.style.UrinthAlertDialog)
                 .setTitle(R.string.urinth_account_delete_title)
                 .setMessage(context.getString(R.string.urinth_account_delete_message, account.username))
                 .setPositiveButton(R.string.urinth_account_delete_confirm, (d, w) -> {
@@ -573,7 +680,8 @@ public final class UrinthHomeController {
                     refresh();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                .create();
+        dialog.show();
     }
 
     private void showSignInOptions() {
@@ -595,17 +703,17 @@ public final class UrinthHomeController {
     }
 
     /**
-     * Builds an otherwise-empty AlertDialog with the white rounded card chrome
-     * (urinth_dialog_bg) instead of the plain system dialog look, and a title drawn in the
-     * same style as the rest of the launcher.
+     * Builds an otherwise-empty AlertDialog with the white rounded card chrome (urinth_dialog_bg) instead of
+     * the plain system dialog look, and a title in the launcher's own type style.
      */
     private AlertDialog themedDialog(int titleRes) {
+        int accentText = AccentShades.text(accent());
         TextView title = new TextView(context);
         title.setText(titleRes);
-        title.setTextColor(0xFF1B2733);
+        title.setTextColor(color(R.color.urinth_text));
         title.setTextSize(16f);
-        title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
-        int pad = dpToPx(18);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        int pad = dpToPx(20);
         title.setPadding(pad, pad, pad, dpToPx(8));
 
         AlertDialog dialog = new AlertDialog.Builder(activity)
@@ -613,12 +721,11 @@ public final class UrinthHomeController {
                 .setNegativeButton(android.R.string.cancel, null)
                 .create();
         dialog.getWindow().setBackgroundDrawableResource(R.drawable.urinth_dialog_bg);
-        // Slow, soft pop-in and out, and a lighter dim behind the card.
-        dialog.getWindow().setWindowAnimations(R.style.UrinthDialogAnim);
+        if (!UrinthMotion.reduced()) dialog.getWindow().setWindowAnimations(R.style.UrinthDialogAnim);
         dialog.getWindow().setDimAmount(0.32f);
         dialog.setOnShowListener(d -> {
-            android.widget.Button cancel = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
-            if (cancel != null) cancel.setTextColor(0xFF14A765);
+            Button cancel = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+            if (cancel != null) cancel.setTextColor(accentText);
         });
         return dialog;
     }
@@ -627,13 +734,39 @@ public final class UrinthHomeController {
     private LinearLayout themedDialogBody(AlertDialog dialog) {
         LinearLayout rows = new LinearLayout(context);
         rows.setOrientation(LinearLayout.VERTICAL);
-        int sidePad = dpToPx(10);
+        int sidePad = dpToPx(12);
         rows.setPadding(sidePad, 0, sidePad, dpToPx(6));
-        android.widget.ScrollView scroll = new android.widget.ScrollView(context);
+        ScrollView scroll = new ScrollView(context);
         scroll.addView(rows, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         dialog.setView(scroll);
         return rows;
+    }
+
+    /** The empty row of a dialog list: rounded, with a light ripple, tinted when it is the current choice. */
+    private LinearLayout dialogRowContainer(boolean highlighted, View.OnClickListener onClick) {
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(UrinthHomeTheme.dialogRow(context, accent(), highlighted));
+        row.setMinimumHeight(dpToPx(48));
+        row.setPadding(dpToPx(14), dpToPx(10), dpToPx(14), dpToPx(10));
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rowParams.topMargin = dpToPx(3);
+        rowParams.bottomMargin = dpToPx(3);
+        row.setLayoutParams(rowParams);
+        row.setOnClickListener(onClick);
+        return row;
+    }
+
+    private void addCheck(LinearLayout row, int tintColor) {
+        ImageView check = new ImageView(context);
+        check.setImageResource(R.drawable.ic_urinth_check);
+        check.setImageTintList(ColorStateList.valueOf(tintColor));
+        LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(dpToPx(18), dpToPx(18));
+        checkParams.leftMargin = dpToPx(8);
+        row.addView(check, checkParams);
     }
 
     /** A single selectable row in a themed dialog, with an optional trailing delete (trash) icon. */
@@ -644,51 +777,37 @@ public final class UrinthHomeController {
 
     private void addDialogRow(LinearLayout container, String text, boolean highlighted,
                                View.OnClickListener onClick, View.OnClickListener onDelete, int leadingIconRes) {
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        row.setBackgroundResource(highlighted ? R.drawable.urinth_dialog_row_current_bg : R.drawable.urinth_dialog_row_bg);
-        int vPad = dpToPx(12);
-        int hPad = dpToPx(12);
-        row.setPadding(hPad, vPad, hPad, vPad);
-        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        rowParams.topMargin = dpToPx(2);
-        rowParams.bottomMargin = dpToPx(2);
-        row.setLayoutParams(rowParams);
-        row.setOnClickListener(onClick);
+        int accent = accent();
+        int accentText = AccentShades.text(accent);
+        LinearLayout row = dialogRowContainer(highlighted, onClick);
 
         if (leadingIconRes != 0) {
             ImageView icon = new ImageView(context);
             icon.setImageResource(leadingIconRes);
+            icon.setImageTintList(ColorStateList.valueOf(accentText));
             LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dpToPx(18), dpToPx(18));
-            iconParams.rightMargin = dpToPx(10);
+            iconParams.rightMargin = dpToPx(12);
             icon.setLayoutParams(iconParams);
             row.addView(icon);
         }
 
         TextView label = new TextView(context);
         label.setText(text);
-        label.setTextColor(highlighted ? 0xFF0F8A52 : 0xFF1B2733);
+        label.setTextColor(highlighted ? accentText : color(R.color.urinth_text));
         label.setTextSize(14f);
-        LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        row.addView(label, labelParams);
+        label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        row.addView(label, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        if (highlighted) {
-            ImageView check = new ImageView(context);
-            check.setImageResource(R.drawable.ic_urinth_check);
-            LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(dpToPx(16), dpToPx(16));
-            checkParams.leftMargin = dpToPx(8);
-            row.addView(check, checkParams);
-        }
+        if (highlighted) addCheck(row, accentText);
 
         if (onDelete != null) {
             ImageView trash = new ImageView(context);
             trash.setImageResource(R.drawable.ic_urinth_trash);
-            trash.setBackgroundResource(R.drawable.urinth_dialog_row_bg);
-            int trashPad = dpToPx(6);
+            trash.setImageTintList(ColorStateList.valueOf(color(R.color.urinth_danger)));
+            trash.setBackground(UrinthHomeTheme.dialogRow(context, accent, false));
+            int trashPad = dpToPx(7);
             trash.setPadding(trashPad, trashPad, trashPad, trashPad);
-            LinearLayout.LayoutParams trashParams = new LinearLayout.LayoutParams(dpToPx(30), dpToPx(30));
+            LinearLayout.LayoutParams trashParams = new LinearLayout.LayoutParams(dpToPx(34), dpToPx(34));
             trashParams.leftMargin = dpToPx(10);
             trash.setLayoutParams(trashParams);
             trash.setOnClickListener(onDelete);
@@ -702,16 +821,18 @@ public final class UrinthHomeController {
         return Math.round(dp * context.getResources().getDisplayMetrics().density);
     }
 
-    /** Gives the green "Ultra" part of the UrinthUltra name. Both name labels start it at character 6. */
-    private static void colourUltra(TextView view) {
-        SpannableString text = new SpannableString(view.getText());
-        text.setSpan(new ForegroundColorSpan(GREEN), 6, text.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+    /** Gives the "Ultra" part of the UrinthUltra name the accent colour. It starts at character 6. */
+    private static void colourUltra(TextView view, int accent) {
+        SpannableString text = new SpannableString(view.getText().toString());
+        if (text.length() > 6) {
+            text.setSpan(new ForegroundColorSpan(accent), 6, text.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
         view.setText(text);
     }
 
     /**
      * Shows the real photo drawable with this name (for example urinth_photo_hero) when the project
-     * has one in res/drawable. Without that file the view stays a plain dark panel, so no artwork is
+     * has one in res/drawable. Without that file the view stays a plain panel, so no artwork is
      * drawn in its place.
      */
     private void setPhoto(ImageView view, String name) {

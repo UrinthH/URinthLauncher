@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status label: accent tint while selected (active), neutral grey otherwise. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android" android:enterFadeDuration="160" android:exitFadeDuration="160">
+    <item android:state_selected="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/urinth_accent_tint" />
+            <corners android:radius="@dimen/urinth_radius_pill" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/urinth_divider" />
+            <corners android:radius="@dimen/urinth_radius_pill" />
+        </shape>
+    </item>
+</selector>

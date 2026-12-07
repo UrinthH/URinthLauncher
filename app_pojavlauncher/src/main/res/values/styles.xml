@@ -163,10 +163,10 @@
         <item name="android:windowBackground">@drawable/urinth_dialog_bg</item>
         <item name="android:windowAnimationStyle">@style/UrinthDialogAnim</item>
         <item name="android:backgroundDimAmount">0.32</item>
-        <item name="colorAccent">#14A765</item>
-        <item name="android:colorAccent">#14A765</item>
-        <item name="android:textColorPrimary">#1B2733</item>
-        <item name="android:textColorSecondary">#6B7A87</item>
+        <item name="colorAccent">@color/urinth_accent_text</item>
+        <item name="android:colorAccent">@color/urinth_accent_text</item>
+        <item name="android:textColorPrimary">@color/urinth_text</item>
+        <item name="android:textColorSecondary">@color/urinth_text_muted</item>
     </style>
 
     <item name="dimension_tracker" type="id" />

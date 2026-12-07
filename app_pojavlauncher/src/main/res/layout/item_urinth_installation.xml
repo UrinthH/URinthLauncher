@@ -1,57 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- One installation in the Installations card. The whole row opens the installation editor. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="?attr/selectableItemBackground"
+    android:background="@drawable/urinth_row_bg"
+    android:clickable="true"
+    android:focusable="true"
     android:gravity="center_vertical"
+    android:minHeight="42dp"
     android:orientation="horizontal"
-    android:paddingTop="2dp"
-    android:paddingBottom="2dp">
+    android:paddingStart="4dp"
+    android:paddingTop="6dp"
+    android:paddingEnd="4dp"
+    android:paddingBottom="6dp">
 
     <ImageView
         android:id="@+id/urinth_row_icon"
-        android:layout_width="22dp"
-        android:layout_height="22dp"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
         android:contentDescription="@null"
         android:src="@drawable/ic_minecraft_grass_block" />
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="6dp"
+        android:layout_marginStart="10dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
         <TextView
             android:id="@+id/urinth_row_name"
+            style="@style/UrinthText.Label"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:singleLine="true"
-            android:textColor="#1B2733"
-            android:textSize="10sp"
-            android:textStyle="bold" />
+            android:textSize="13sp" />
 
         <TextView
             android:id="@+id/urinth_row_version"
+            style="@style/UrinthText.Caption"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
             android:ellipsize="end"
-            android:singleLine="true"
-            android:textColor="#6B7A87"
-            android:textSize="8sp" />
+            android:singleLine="true" />
     </LinearLayout>
 
-    <!-- The hero Play button already starts this installation; the row only needs Edit (the
-         3-dot menu below), so the row's own Play button was removed. -->
     <ImageView
         android:id="@+id/urinth_row_more"
         android:layout_width="24dp"
         android:layout_height="24dp"
-        android:layout_marginStart="2dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="@string/urinth_btn_more_desc"
-        android:padding="5dp"
-        android:src="@drawable/ic_urinth_more"
-        android:tint="#5B6B78" />
+        android:layout_marginStart="4dp"
+        android:contentDescription="@string/urinth_row_edit_desc"
+        android:padding="4dp"
+        android:src="@drawable/ic_urinth_chevron"
+        android:tint="@color/urinth_text_muted" />
 </LinearLayout>

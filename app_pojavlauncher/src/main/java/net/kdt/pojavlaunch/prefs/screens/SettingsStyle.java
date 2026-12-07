@@ -87,7 +87,7 @@ public final class SettingsStyle {
         return accentColor(prefs == null ? null : prefs.getString(KEY_ACCENT, DEFAULT_ACCENT));
     }
 
-    static boolean reduceMotion(SharedPreferences prefs) {
+    public static boolean reduceMotion(SharedPreferences prefs) {
         return prefs != null && prefs.getBoolean(KEY_REDUCE_MOTION, false);
     }
 

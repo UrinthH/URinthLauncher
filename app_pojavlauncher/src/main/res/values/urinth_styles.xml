@@ -1,63 +1,98 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Text scale and navigation styles of the home screen. No text is smaller than 11sp.
+       Heading 16 medium   launcher name
+       Title   14 medium   card titles
+       Body    13          list rows
+       Label   12 medium   buttons, chips, navigation
+       Secondary 12        values and supporting text
+       Caption 11          times, hints -->
 <resources>
-    <style name="UrinthNavItem">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">40dp</item>
-        <item name="android:layout_marginStart">6dp</item>
-        <item name="android:layout_marginEnd">6dp</item>
-        <item name="android:layout_marginTop">2dp</item>
-        <item name="android:layout_marginBottom">2dp</item>
-        <item name="android:gravity">center_vertical</item>
-        <item name="android:orientation">horizontal</item>
-        <item name="android:paddingStart">10dp</item>
-        <item name="android:paddingEnd">6dp</item>
-        <item name="android:background">?attr/selectableItemBackground</item>
+    <style name="UrinthText">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textColor">@color/urinth_text</item>
+        <item name="android:textSize">13sp</item>
     </style>
 
-    <style name="UrinthNavIcon">
-        <item name="android:layout_width">18dp</item>
-        <item name="android:layout_height">18dp</item>
-        <item name="android:contentDescription">@null</item>
-        <item name="android:tint">#6B7A87</item>
+    <style name="UrinthText.Heading">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">16sp</item>
     </style>
 
-    <style name="UrinthNavText">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginStart">8dp</item>
-        <item name="android:textColor">#2A3742</item>
+    <style name="UrinthText.Title">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="UrinthText.Label">
+        <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textSize">12sp</item>
     </style>
 
-    <style name="UrinthLinkRow">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">36dp</item>
-        <item name="android:gravity">center_vertical</item>
-        <item name="android:orientation">horizontal</item>
-        <item name="android:paddingStart">10dp</item>
-        <item name="android:paddingEnd">10dp</item>
-        <item name="android:background">?attr/selectableItemBackground</item>
+    <style name="UrinthText.Secondary">
+        <item name="android:textColor">@color/urinth_text_secondary</item>
+        <item name="android:textSize">12sp</item>
     </style>
 
-    <style name="UrinthLinkIcon">
-        <item name="android:layout_width">16dp</item>
-        <item name="android:layout_height">16dp</item>
-        <item name="android:contentDescription">@null</item>
-    </style>
-
-    <style name="UrinthLinkText">
-        <item name="android:layout_width">0dp</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_weight">1</item>
-        <item name="android:layout_marginStart">8dp</item>
-        <item name="android:textColor">#2A3742</item>
+    <style name="UrinthText.Caption">
+        <item name="android:textColor">@color/urinth_text_muted</item>
         <item name="android:textSize">11sp</item>
     </style>
 
-    <style name="UrinthLinkChevron">
-        <item name="android:layout_width">14dp</item>
-        <item name="android:layout_height">14dp</item>
+    <style name="UrinthText.Action">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/urinth_accent_text</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
+    <!-- Navigation rail -->
+    <style name="UrinthNavItem">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">@dimen/urinth_row_height</item>
+        <item name="android:layout_marginBottom">2dp</item>
+        <item name="android:background">@drawable/urinth_nav_item</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:stateListAnimator">@animator/urinth_card_press</item>
+    </style>
+
+    <style name="UrinthNavIcon">
+        <item name="android:layout_width">20dp</item>
+        <item name="android:layout_height">20dp</item>
         <item name="android:contentDescription">@null</item>
-        <item name="android:src">@drawable/ic_urinth_chevron</item>
+        <item name="android:tint">@color/urinth_nav_icon</item>
+    </style>
+
+    <style name="UrinthNavText" parent="UrinthText.Label">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">10dp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:textColor">@color/urinth_nav_text</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
+    <!-- A card on the home screen -->
+    <style name="UrinthCard">
+        <item name="android:background">@drawable/urinth_panel_bg</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingStart">@dimen/urinth_card_pad</item>
+        <item name="android:paddingEnd">@dimen/urinth_card_pad</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+    </style>
+
+    <!-- Rounded tile behind a card's header icon -->
+    <style name="UrinthIconChip">
+        <item name="android:layout_width">28dp</item>
+        <item name="android:layout_height">28dp</item>
+        <item name="android:background">@drawable/urinth_chip_bg</item>
+        <item name="android:contentDescription">@null</item>
+        <item name="android:padding">6dp</item>
+        <item name="android:tint">@color/urinth_accent_text</item>
     </style>
 </resources>
