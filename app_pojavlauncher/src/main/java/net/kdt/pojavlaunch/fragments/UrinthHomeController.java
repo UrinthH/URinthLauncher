@@ -270,9 +270,9 @@ public final class UrinthHomeController {
                     // Keep the default avatar.
                 }
             }
-            List<DisplayInstance> loaded = new ArrayList<>();
+            List<DisplayInstance> found = new ArrayList<>();
             try {
-                loaded.addAll(Instances.loadDisplay().list);
+                found.addAll(Instances.loadDisplay().list);
             } catch (Exception ignored) {
                 // Keep the screen usable if the instance folder is unavailable.
             }
@@ -287,7 +287,7 @@ public final class UrinthHomeController {
                 currentAccount = currentResult;
                 savedAccounts = accountsResult;
                 avatar = faceResult;
-                instances = loaded;
+                instances = found;
                 performanceStatus = status;
                 activityEntries = entries;
                 loaded = true;
@@ -569,15 +569,15 @@ public final class UrinthHomeController {
     /** Opens the chooser on a fresh read of the installations, so new installs are always in it. */
     private void showLastPlayedMenu(View anchor) {
         PojavApplication.sExecutorService.execute(() -> {
-            List<DisplayInstance> loaded = new ArrayList<>();
+            List<DisplayInstance> found = new ArrayList<>();
             try {
-                loaded.addAll(Instances.loadDisplay().list);
+                found.addAll(Instances.loadDisplay().list);
             } catch (Exception ignored) {
-                loaded.addAll(instances);
+                found.addAll(instances);
             }
             Tools.runOnUiThread(() -> {
                 if (released) return;
-                instances = loaded;
+                instances = found;
                 renderInstallations();
                 renderLastPlayed();
                 openInstallationChooser();

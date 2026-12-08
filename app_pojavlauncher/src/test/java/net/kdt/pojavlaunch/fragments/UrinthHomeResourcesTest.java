@@ -6,15 +6,22 @@ import static org.junit.Assert.assertTrue;
 import net.kdt.pojavlaunch.testutil.TestRes;
 
 import org.junit.Test;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import javax.xml.parsers.DocumentBuilderFactory;
 
 /**
  * Keeps the home screen's code, layouts and styles in step. A view id that the code asks for but the layout does
@@ -140,5 +147,58 @@ public class UrinthHomeResourcesTest {
         }
         assertTrue("expected text sizes to be found", count > 10);
         assertEquals(true, seen.contains("11"));
+    }
+
+    /** The kind of view (its tag without the package) declared under each id of a layout file. */
+    private static Map<String, String> kindsOf(String layout) throws Exception {
+        File file = new File(TestRes.res(), "layout/" + layout);
+        NodeList all = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
+                .getElementsByTagName("*");
+        Map<String, String> kinds = new HashMap<>();
+        for (int i = 0; i < all.getLength(); i++) {
+            Element element = (Element) all.item(i);
+            String id = element.getAttribute("android:id");
+            if (!id.isEmpty()) {
+                String tag = element.getTagName();
+                kinds.put(id.substring(id.lastIndexOf('/') + 1), tag.substring(tag.lastIndexOf('.') + 1));
+            }
+        }
+        return kinds;
+    }
+
+    private static void assertKind(Map<String, String> kinds, List<String> allowed, String... ids) {
+        for (String id : ids) {
+            String kind = kinds.get(id);
+            assertTrue(id + " is not in the layout", kind != null);
+            assertTrue(id + " is a " + kind + " but the code reads it as one of " + allowed,
+                    allowed.contains(kind));
+        }
+    }
+
+    /**
+     * The controller reads some views as TextView, ImageView or LinearLayout. If the layout declares another kind
+     * under the same id, findViewById throws a ClassCastException as soon as the home screen opens.
+     */
+    @Test
+    public void viewsAreTheKindTheCodeReadsThemAs() throws Exception {
+        List<String> text = Arrays.asList("TextView", "AppCompatTextView", "Button", "AppCompatButton");
+        List<String> image = Arrays.asList("ImageView", "AppCompatImageView", "ImageButton");
+        List<String> linear = Arrays.asList("LinearLayout");
+
+        Map<String, String> home = kindsOf("view_urinth_home.xml");
+        assertKind(home, text, "urinth_status_text", "urinth_play", "urinth_last_played_name", "urinth_brand",
+                "urinth_account_name", "urinth_account_status", "urinth_installations_empty",
+                "urinth_installations_count", "urinth_activity_empty", "urinth_perf_state",
+                "urinth_perf_renderer_value", "urinth_perf_renderer_note", "urinth_perf_memory_value");
+        assertKind(home, image, "urinth_account_avatar", "urinth_perf_icon", "urinth_hero_image");
+        assertKind(home, linear, "urinth_installations_list", "urinth_activity_list");
+
+        Map<String, String> installation = kindsOf("item_urinth_installation.xml");
+        assertKind(installation, text, "urinth_row_name", "urinth_row_version");
+        assertKind(installation, image, "urinth_row_icon");
+
+        Map<String, String> activity = kindsOf("item_urinth_activity.xml");
+        assertKind(activity, text, "urinth_activity_text", "urinth_activity_age");
+        assertKind(activity, image, "urinth_activity_icon");
     }
 }
