@@ -30,7 +30,7 @@ import javax.xml.parsers.DocumentBuilderFactory;
  */
 public class UrinthHomeResourcesTest {
     private static final String[] LAYOUTS = {
-            "view_urinth_home.xml", "item_urinth_installation.xml", "item_urinth_activity.xml"};
+            "view_urinth_home.xml", "item_urinth_installation.xml", "item_urinth_installation_new.xml"};
     private static final String[] SOURCES = {
             "java/net/kdt/pojavlaunch/fragments/UrinthHomeController.java",
             "java/net/kdt/pojavlaunch/fragments/UrinthHomeTheme.java"};
@@ -187,18 +187,91 @@ public class UrinthHomeResourcesTest {
 
         Map<String, String> home = kindsOf("view_urinth_home.xml");
         assertKind(home, text, "urinth_status_text", "urinth_play", "urinth_last_played_name", "urinth_brand",
-                "urinth_account_name", "urinth_account_status", "urinth_installations_empty",
-                "urinth_installations_count", "urinth_activity_empty", "urinth_perf_state",
-                "urinth_perf_renderer_value", "urinth_perf_renderer_note", "urinth_perf_memory_value");
-        assertKind(home, image, "urinth_account_avatar", "urinth_perf_icon", "urinth_hero_image");
-        assertKind(home, linear, "urinth_installations_list", "urinth_activity_list");
+                "urinth_account_name", "urinth_account_status", "urinth_installations_count",
+                "urinth_perf_state", "urinth_perf_renderer_value", "urinth_perf_renderer_note",
+                "urinth_perf_memory_value", "urinth_perf_screen_value", "urinth_skin_kind", "urinth_skin_name",
+                "urinth_skin_status", "urinth_skin_hint");
+        assertKind(home, image, "urinth_account_avatar", "urinth_perf_icon", "urinth_hero_image", "urinth_skin_icon");
+        assertKind(home, linear, "urinth_installations_list");
+        assertKind(home, Arrays.asList("SkinViewerView"), "urinth_skin_viewer");
 
         Map<String, String> installation = kindsOf("item_urinth_installation.xml");
         assertKind(installation, text, "urinth_row_name", "urinth_row_version");
         assertKind(installation, image, "urinth_row_icon");
 
-        Map<String, String> activity = kindsOf("item_urinth_activity.xml");
-        assertKind(activity, text, "urinth_activity_text", "urinth_activity_age");
-        assertKind(activity, image, "urinth_activity_icon");
+        Map<String, String> tile = kindsOf("item_urinth_installation_new.xml");
+        assertKind(tile, text, "urinth_new_title", "urinth_new_subtitle");
+        assertKind(tile, image, "urinth_new_icon");
+    }
+
+    /** The element with this id in the home layout, or fails the test. */
+    private static Element elementWithId(org.w3c.dom.Document document, String id) {
+        NodeList all = document.getElementsByTagName("*");
+        for (int i = 0; i < all.getLength(); i++) {
+            Element element = (Element) all.item(i);
+            if (element.getAttribute("android:id").endsWith("/" + id)) return element;
+        }
+        throw new AssertionError(id + " is not in the home layout");
+    }
+
+    private static org.w3c.dom.Document home() throws Exception {
+        return DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(new File(TestRes.res(), "layout/view_urinth_home.xml"));
+    }
+
+    /** The skin viewer is on top, next to the hero, with Performance under it, next to Installations. */
+    @Test
+    public void theSkinCardIsOnTopAndPerformanceIsBelowIt() throws Exception {
+        org.w3c.dom.Document home = home();
+        org.w3c.dom.Node topRow = elementWithId(home, "urinth_hero_card").getParentNode();
+        org.w3c.dom.Node bottomRow = elementWithId(home, "urinth_installations_card").getParentNode();
+        assertTrue("the skin card should share the top row with the hero",
+                elementWithId(home, "urinth_skin_card").getParentNode() == topRow);
+        assertTrue("the performance card should share the bottom row with the installations",
+                elementWithId(home, "urinth_perf_panel").getParentNode() == bottomRow);
+        assertTrue("the two rows are different", topRow != bottomRow);
+        assertTrue("the top row comes first", previousElement(bottomRow) == topRow);
+        assertEquals("the viewer is in the skin card", "net.kdt.pojavlaunch.skin.SkinViewerView",
+                elementWithId(home, "urinth_skin_viewer").getTagName());
+        assertTrue("the viewer class exists",
+                new File(TestRes.main(), "java/net/kdt/pojavlaunch/skin/SkinViewerView.java").isFile());
+    }
+
+    private static org.w3c.dom.Node previousElement(org.w3c.dom.Node node) {
+        org.w3c.dom.Node previous = node.getPreviousSibling();
+        while (previous != null && previous.getNodeType() != org.w3c.dom.Node.ELEMENT_NODE) {
+            previous = previous.getPreviousSibling();
+        }
+        return previous;
+    }
+
+    /** Recent activity was removed from the home screen, and nothing of it is left behind in the layouts or the code. */
+    @Test
+    public void recentActivityIsGone() throws IOException {
+        for (String layout : LAYOUTS) {
+            assertTrue(layout + " still mentions the activity card",
+                    !TestRes.text(new File(TestRes.res(), "layout/" + layout)).contains("urinth_activity"));
+        }
+        for (String source : SOURCES) {
+            assertTrue(source + " still mentions the activity card", !TestRes.text(source).contains("urinth_activity"));
+        }
+        assertTrue("the activity row layout should be deleted", !TestRes.fileNames("layout").contains("item_urinth_activity"));
+        assertTrue("the activity strings should be deleted", !TestRes.valueNames("string").contains("urinth_activity_title"));
+    }
+
+    /** The offline avatar picture, and the labels for every kind of account, are there. */
+    @Test
+    public void theAccountKindsAndTheOfflineAvatarHaveTheirResources() throws IOException {
+        assertTrue("offline avatar picture", TestRes.fileNames("drawable").contains("urinth_offline_avatar"));
+        Set<String> strings = TestRes.valueNames("string");
+        for (String name : new String[] {"urinth_account_local", "urinth_account_elyby", "urinth_account_microsoft",
+                "urinth_skin_kind_local", "urinth_skin_kind_elyby", "urinth_skin_kind_microsoft",
+                "urinth_skin_status_offline", "urinth_skin_status_skin", "urinth_skin_status_loading",
+                "urinth_skin_status_missing", "urinth_skin_status_guest", "urinth_skin_hint_rotate",
+                "urinth_skin_hint_tilt", "urinth_skin_viewer_desc", "urinth_perf_screen", "urinth_perf_screen_value"}) {
+            assertTrue("R.string." + name, strings.contains(name));
+        }
+        String controller = TestRes.text("java/net/kdt/pojavlaunch/fragments/UrinthHomeController.java");
+        assertTrue("Ely.by accounts get their own label", controller.contains("AuthType.ELY_BY"));
     }
 }

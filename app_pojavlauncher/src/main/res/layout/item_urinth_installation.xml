@@ -3,57 +3,60 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:layout_marginBottom="2dp"
     android:background="@drawable/urinth_row_bg"
     android:clickable="true"
     android:focusable="true"
     android:gravity="center_vertical"
-    android:minHeight="42dp"
+    android:minHeight="54dp"
     android:orientation="horizontal"
-    android:paddingStart="4dp"
-    android:paddingTop="6dp"
-    android:paddingEnd="4dp"
-    android:paddingBottom="6dp">
+    android:paddingStart="8dp"
+    android:paddingTop="7dp"
+    android:paddingEnd="8dp"
+    android:paddingBottom="7dp">
 
     <ImageView
         android:id="@+id/urinth_row_icon"
-        android:layout_width="28dp"
-        android:layout_height="28dp"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="@drawable/urinth_icon_bg"
+        android:clipToOutline="true"
         android:contentDescription="@null"
+        android:scaleType="fitCenter"
         android:src="@drawable/ic_minecraft_grass_block" />
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
+        android:layout_marginStart="12dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
         <TextView
             android:id="@+id/urinth_row_name"
-            style="@style/UrinthText.Label"
+            style="@style/UrinthText.Title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
-            android:singleLine="true"
-            android:textSize="13sp" />
+            android:singleLine="true" />
 
         <TextView
             android:id="@+id/urinth_row_version"
-            style="@style/UrinthText.Caption"
+            style="@style/UrinthText.Secondary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
+            android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:singleLine="true" />
     </LinearLayout>
 
     <ImageView
         android:id="@+id/urinth_row_more"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
         android:layout_marginStart="4dp"
         android:contentDescription="@string/urinth_row_edit_desc"
-        android:padding="4dp"
+        android:padding="5dp"
         android:src="@drawable/ic_urinth_chevron"
         android:tint="@color/urinth_text_muted" />
 </LinearLayout>

@@ -27,6 +27,7 @@ import androidx.fragment.app.FragmentActivity;
 import net.kdt.pojavlaunch.LauncherActivity;
 import net.kdt.pojavlaunch.PojavApplication;
 import net.kdt.pojavlaunch.Tools;
+import net.kdt.pojavlaunch.authenticator.AuthType;
 import net.kdt.pojavlaunch.authenticator.accounts.Account;
 import net.kdt.pojavlaunch.authenticator.accounts.Accounts;
 import net.kdt.pojavlaunch.extra.ExtraConstants;
@@ -36,9 +37,9 @@ import net.kdt.pojavlaunch.game.renderer.PerformanceMobileGluesGuard;
 import net.kdt.pojavlaunch.game.renderer.PerformanceStatus;
 import net.kdt.pojavlaunch.game.renderer.RendererApiPolicy;
 import net.kdt.pojavlaunch.game.renderer.RendererCache;
-import net.kdt.pojavlaunch.home.HomeActivityLog;
 import net.kdt.pojavlaunch.home.HomeFacts;
 import net.kdt.pojavlaunch.home.InstallationLabels;
+import net.kdt.pojavlaunch.home.LastPlayed;
 import net.kdt.pojavlaunch.instances.DisplayInstance;
 import net.kdt.pojavlaunch.instances.Instance;
 import net.kdt.pojavlaunch.instances.InstanceIconProvider;
@@ -47,11 +48,15 @@ import net.kdt.pojavlaunch.prefs.LauncherPreferences;
 import net.kdt.pojavlaunch.prefs.screens.AccentShades;
 import net.kdt.pojavlaunch.prefs.screens.LauncherPreferenceFragment;
 import net.kdt.pojavlaunch.prefs.screens.SettingsStyle;
+import net.kdt.pojavlaunch.skin.SkinTexture;
+import net.kdt.pojavlaunch.skin.SkinViewerView;
 
-import java.text.DateFormat;
 import java.util.ArrayList;
-import java.util.Date;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import git.artdeell.mojo.R;
 
@@ -61,8 +66,10 @@ import git.artdeell.mojo.R;
  * settings and browsers open in the centre host, and account changes use Accounts.
  */
 public final class UrinthHomeController {
-    /** The activity card lists the latest few entries; it scrolls when they do not all fit. */
-    private static final int MAX_HOME_ACTIVITY = 5;
+    /** A saved skin older than this is downloaded again, so a skin changed on the account's site shows up. */
+    private static final long SKIN_MAX_AGE_MS = 24L * 60L * 60L * 1000L;
+    /** Accounts whose skin was already requested since the app started, so a refresh never downloads it twice. */
+    private static final Set<String> SKIN_REQUESTED = Collections.synchronizedSet(new HashSet<>());
 
     private final FragmentActivity activity;
     private final MainMenuFragment host;
@@ -71,8 +78,8 @@ public final class UrinthHomeController {
 
     private final View sidebar;
     private final View heroCard;
+    private final View skinCard;
     private final View installationsCard;
-    private final View activityCard;
     private final TextView statusText;
     private final View statusDot;
     private final TextView playButton;
@@ -81,27 +88,40 @@ public final class UrinthHomeController {
     private final TextView accountName;
     private final TextView accountStatus;
     private final ImageView accountAvatar;
+    private final SkinViewerView skinViewer;
+    private final TextView skinKind;
+    private final TextView skinName;
+    private final TextView skinStatus;
+    private final TextView skinHint;
     private final LinearLayout installationsList;
-    private final TextView installationsEmpty;
     private final TextView installationsCount;
-    private final LinearLayout activityList;
-    private final TextView activityEmpty;
     private final View perfPanel;
     private final ImageView perfIcon;
     private final TextView perfState;
     private final TextView perfRendererValue;
     private final TextView perfRendererNote;
     private final TextView perfMemoryValue;
+    private final TextView perfScreenValue;
 
     private List<DisplayInstance> instances = new ArrayList<>();
-    private List<HomeActivityLog.Entry> activityEntries = new ArrayList<>();
     /** Null until the first read has finished; the renderer line stays empty until then. */
     private PerformanceStatus performanceStatus;
     private Account currentAccount;
     private Account[] savedAccounts = new Account[0];
     private Bitmap avatar;
+    /** The whole skin of the current account, for the 3D viewer. Null for an offline account and until a skin is saved. */
+    private SkinTexture skinTexture;
+    /** The account whose skin is being downloaded right now, or null. */
+    private String downloadingSkin;
+    /** What the viewer shows now. A refresh that finds the same thing leaves the viewer alone, so the turn the player gave it stays. */
+    private String shownOwner;
+    private SkinTexture shownSkin;
+    private Bitmap shownPicture;
+    /** The viewer stops drawing while a screen is open over the home page and while the app is in the background. */
+    private boolean centerOpen;
+    private boolean inBackground;
     private boolean released;
-    /** True once the first read of accounts, installations and activity has been shown. */
+    /** True once the first read of accounts and installations has been shown. */
     private boolean loaded;
     /** The sidebar categories, in the same order as the layout, for the active-highlight. */
     private final View navHome, navNews, navInstallations, navSettings;
@@ -119,8 +139,8 @@ public final class UrinthHomeController {
 
         sidebar = root.findViewById(R.id.urinth_sidebar);
         heroCard = root.findViewById(R.id.urinth_hero_card);
+        skinCard = root.findViewById(R.id.urinth_skin_card);
         installationsCard = root.findViewById(R.id.urinth_installations_card);
-        activityCard = root.findViewById(R.id.urinth_activity_card);
         statusText = root.findViewById(R.id.urinth_status_text);
         statusDot = root.findViewById(R.id.urinth_status_dot);
         playButton = root.findViewById(R.id.urinth_play);
@@ -129,17 +149,20 @@ public final class UrinthHomeController {
         accountName = root.findViewById(R.id.urinth_account_name);
         accountStatus = root.findViewById(R.id.urinth_account_status);
         accountAvatar = root.findViewById(R.id.urinth_account_avatar);
+        skinViewer = root.findViewById(R.id.urinth_skin_viewer);
+        skinKind = root.findViewById(R.id.urinth_skin_kind);
+        skinName = root.findViewById(R.id.urinth_skin_name);
+        skinStatus = root.findViewById(R.id.urinth_skin_status);
+        skinHint = root.findViewById(R.id.urinth_skin_hint);
         installationsList = root.findViewById(R.id.urinth_installations_list);
-        installationsEmpty = root.findViewById(R.id.urinth_installations_empty);
         installationsCount = root.findViewById(R.id.urinth_installations_count);
-        activityList = root.findViewById(R.id.urinth_activity_list);
-        activityEmpty = root.findViewById(R.id.urinth_activity_empty);
         perfPanel = root.findViewById(R.id.urinth_perf_panel);
         perfIcon = root.findViewById(R.id.urinth_perf_icon);
         perfState = root.findViewById(R.id.urinth_perf_state);
         perfRendererValue = root.findViewById(R.id.urinth_perf_renderer_value);
         perfRendererNote = root.findViewById(R.id.urinth_perf_renderer_note);
         perfMemoryValue = root.findViewById(R.id.urinth_perf_memory_value);
+        perfScreenValue = root.findViewById(R.id.urinth_perf_screen_value);
         navHome = root.findViewById(R.id.urinth_nav_home);
         navNews = root.findViewById(R.id.urinth_nav_news);
         navInstallations = root.findViewById(R.id.urinth_nav_installations);
@@ -149,6 +172,8 @@ public final class UrinthHomeController {
         setPhoto(heroImage, "urinth_photo_hero");
         UrinthHomeTheme.cropHero(heroImage);
         UrinthHomeTheme.fitHeroControls(heroCard, playButton, lastPlayedName);
+        UrinthHomeTheme.fitNavigation(sidebar);
+        skinViewer.setMotionEnabled(!UrinthMotion.reduced());
 
         applyAccent();
         setActiveNav(navHome);
@@ -156,7 +181,6 @@ public final class UrinthHomeController {
         bindActions(root);
         playEntrance();
         ExtraCore.addExtraListener(ExtraConstants.REFRESH_ACCOUNT_SPINNER, accountRefreshListener);
-        HomeActivityLog.recordLauncherUpdateIfNeeded(context);
         refresh();
     }
 
@@ -166,10 +190,20 @@ public final class UrinthHomeController {
         ExtraCore.removeExtraListenerFromValue(ExtraConstants.REFRESH_ACCOUNT_SPINNER, accountRefreshListener);
     }
 
-    /** The home screen has no music and no background animation any more; kept so the host can still call them. */
-    public void pauseMusic() {}
+    /** The home page has no music any more. The host still calls these when the app leaves and comes back, which now stops and starts the skin viewer. */
+    public void pauseMusic() {
+        inBackground = true;
+        updateViewerPause();
+    }
 
-    public void resumeMusic() {}
+    public void resumeMusic() {
+        inBackground = false;
+        updateViewerPause();
+    }
+
+    private void updateViewerPause() {
+        skinViewer.setPaused(centerOpen || inBackground);
+    }
 
     /** The accent colour chosen under Settings > Appearance. */
     private int accent() {
@@ -199,7 +233,7 @@ public final class UrinthHomeController {
             return;
         }
         float density = context.getResources().getDisplayMetrics().density;
-        View[] parts = {sidebar, heroCard, perfPanel, installationsCard, activityCard};
+        View[] parts = {sidebar, heroCard, skinCard, installationsCard, perfPanel};
         UrinthMotion.enter(parts[0], 0, -10 * density, 0f);
         for (int i = 1; i < parts.length; i++) {
             UrinthMotion.enter(parts[i], i, 0f, 10 * density);
@@ -247,10 +281,11 @@ public final class UrinthHomeController {
         setActiveNav(navHome);
         // The accent may have been changed in Settings in the meantime.
         applyAccent();
-        if (loaded) renderActivity();
+        // The "New installation" tile takes the accent colour when it is built.
+        if (loaded) renderInstallations();
     }
 
-    /** Reads accounts, instances, activity and the renderer state off the UI thread, then updates the screen. */
+    /** Reads accounts, skins, instances and the renderer state off the UI thread, then updates the screen. */
     public void refresh() {
         if (released) return;
         PojavApplication.sExecutorService.execute(() -> {
@@ -263,12 +298,22 @@ public final class UrinthHomeController {
                 // Account storage can be unavailable; the card then shows "Not signed in".
             }
             Bitmap face = null;
+            SkinTexture skin = null;
+            boolean needsSkin = false;
             if (account != null) {
                 try {
                     face = account.getSkinFace();
                 } catch (RuntimeException ignored) {
                     // Keep the default avatar.
                 }
+                try {
+                    skin = account.getSkinTexture();
+                } catch (RuntimeException ignored) {
+                    // The viewer then shows the face instead.
+                }
+                // An offline account has no skin to download. The others get theirs on first sight, and again once a day.
+                needsSkin = !account.isOffline()
+                        && (skin == null || account.getSkinTextureAgeMillis() > SKIN_MAX_AGE_MS);
             }
             List<DisplayInstance> found = new ArrayList<>();
             try {
@@ -277,21 +322,22 @@ public final class UrinthHomeController {
                 // Keep the screen usable if the instance folder is unavailable.
             }
             final PerformanceStatus status = readPerformanceStatus();
-            final List<HomeActivityLog.Entry> entries =
-                    new ArrayList<>(HomeActivityLog.recent(context, MAX_HOME_ACTIVITY));
             final Account currentResult = account;
             final Account[] accountsResult = accounts;
             final Bitmap faceResult = face;
+            final SkinTexture skinResult = skin;
+            final boolean fetchSkin = needsSkin;
             Tools.runOnUiThread(() -> {
                 if (released) return;
                 currentAccount = currentResult;
                 savedAccounts = accountsResult;
                 avatar = faceResult;
+                skinTexture = skinResult;
                 instances = found;
                 performanceStatus = status;
-                activityEntries = entries;
                 loaded = true;
                 render();
+                if (fetchSkin && currentResult != null) downloadSkin(currentResult);
             });
         });
     }
@@ -312,9 +358,9 @@ public final class UrinthHomeController {
 
     private void render() {
         renderAccount();
+        renderSkin();
         renderInstallations();
         renderPerformance();
-        renderActivity();
         renderLastPlayed();
 
         boolean ready = !instances.isEmpty();
@@ -329,11 +375,131 @@ public final class UrinthHomeController {
             accountAvatar.setImageResource(R.drawable.urinth_home_block);
         } else {
             accountName.setText(currentAccount.username);
-            accountStatus.setText(currentAccount.isMicrosoft
-                    ? R.string.urinth_account_microsoft : R.string.urinth_account_local);
+            accountStatus.setText(accountLabel(currentAccount));
             if (avatar != null) accountAvatar.setImageBitmap(avatar);
             else accountAvatar.setImageResource(R.drawable.urinth_home_block);
         }
+    }
+
+    /** The name of the account type as the top bar shows it: "Local account", "Ely.by account" or "Microsoft account". */
+    private static int accountLabel(Account account) {
+        if (account.authType == AuthType.ELY_BY) return R.string.urinth_account_elyby;
+        if (account.authType == AuthType.MICROSOFT || account.isMicrosoft) return R.string.urinth_account_microsoft;
+        return R.string.urinth_account_local;
+    }
+
+    /** The short account type on the skin card: "Local", "Ely.by" or "Microsoft". */
+    private static int accountKind(Account account) {
+        if (account.authType == AuthType.ELY_BY) return R.string.urinth_skin_kind_elyby;
+        if (account.authType == AuthType.MICROSOFT || account.isMicrosoft) return R.string.urinth_skin_kind_microsoft;
+        return R.string.urinth_skin_kind_local;
+    }
+
+    /** One account, as the skin files and the download bookkeeping tell accounts apart. */
+    private static String skinKey(Account account) {
+        return account.authType + ":" + account.profileId + ":" + account.username;
+    }
+
+    private static boolean sameSkin(SkinTexture a, SkinTexture b) {
+        if (a == b) return true;
+        return a != null && b != null && a.width == b.width && a.height == b.height
+                && Arrays.equals(a.pixels, b.pixels);
+    }
+
+    /**
+     * The skin card. An offline account has no skin, so the viewer shows the offline avatar, which hovers and tilts. An
+     * Ely.by or Microsoft account shows its own skin as a 3D model, never the offline avatar. Until that skin has been
+     * downloaded, or if it cannot be, the viewer shows the account's face instead.
+     */
+    private void renderSkin() {
+        // "Reduce motion" can change in Settings while the page is away.
+        skinViewer.setMotionEnabled(!UrinthMotion.reduced());
+        Account account = currentAccount;
+        if (account == null) {
+            skinKind.setVisibility(View.GONE);
+            skinName.setText(R.string.urinth_account_guest);
+            skinStatus.setText(R.string.urinth_skin_status_guest);
+            skinHint.setVisibility(View.GONE);
+            skinViewer.setContentDescription(null);
+            if (shownOwner != null) skinViewer.clear();
+            shownOwner = null;
+            shownSkin = null;
+            shownPicture = null;
+            return;
+        }
+
+        String owner = skinKey(account);
+        boolean offline = account.isOffline();
+        SkinTexture skin = offline ? null : skinTexture;
+
+        skinKind.setText(accountKind(account));
+        skinKind.setVisibility(View.VISIBLE);
+        skinName.setText(account.username);
+        if (offline) {
+            skinStatus.setText(R.string.urinth_skin_status_offline);
+        } else if (skin != null) {
+            skinStatus.setText(context.getString(R.string.urinth_skin_status_skin, context.getString(accountKind(account))));
+        } else if (owner.equals(downloadingSkin)) {
+            skinStatus.setText(R.string.urinth_skin_status_loading);
+        } else {
+            skinStatus.setText(R.string.urinth_skin_status_missing);
+        }
+        boolean hasModel = skin != null || avatar != null;
+        skinHint.setText(skin != null ? R.string.urinth_skin_hint_rotate : R.string.urinth_skin_hint_tilt);
+        skinHint.setVisibility(hasModel ? View.VISIBLE : View.GONE);
+        skinViewer.setContentDescription(context.getString(R.string.urinth_skin_viewer_desc, account.username));
+
+        // Only show something new when it is something new, so a refresh does not undo the turn the player gave the model.
+        if (skin != null) {
+            if (!owner.equals(shownOwner) || !sameSkin(skin, shownSkin)) skinViewer.showSkin(skin);
+            shownSkin = skin;
+            shownPicture = null;
+        } else if (avatar != null) {
+            if (!owner.equals(shownOwner) || avatar != shownPicture) skinViewer.showPicture(avatar);
+            shownSkin = null;
+            shownPicture = avatar;
+        } else {
+            if (shownOwner != null) skinViewer.clear();
+            shownSkin = null;
+            shownPicture = null;
+        }
+        shownOwner = owner;
+    }
+
+    /**
+     * Downloads the account's skin once per app start (the same download that makes its face), then shows it. Without a
+     * connection, or when the skin server has no skin for the name, the card keeps showing the face.
+     */
+    private void downloadSkin(Account account) {
+        String owner = skinKey(account);
+        if (!SKIN_REQUESTED.add(owner)) return;
+        downloadingSkin = owner;
+        renderSkin();
+        PojavApplication.sExecutorService.execute(() -> {
+            try {
+                account.updateSkinFace();
+            } catch (RuntimeException ignored) {
+                // No connection or no skin: the card shows what it has.
+            }
+            Bitmap face = null;
+            SkinTexture skin = null;
+            try {
+                face = account.getSkinFace();
+                skin = account.getSkinTexture();
+            } catch (RuntimeException ignored) {
+                // Keep what the card shows now.
+            }
+            final Bitmap faceResult = face;
+            final SkinTexture skinResult = skin;
+            Tools.runOnUiThread(() -> {
+                if (owner.equals(downloadingSkin)) downloadingSkin = null;
+                if (released || currentAccount == null || !owner.equals(skinKey(currentAccount))) return;
+                if (faceResult != null) avatar = faceResult;
+                skinTexture = skinResult;
+                renderAccount();
+                renderSkin();
+            });
+        });
     }
 
     private void renderLastPlayed() {
@@ -361,9 +527,23 @@ public final class UrinthHomeController {
             row.setOnClickListener(v -> openEditor(instance));
             installationsList.addView(row);
         }
-        installationsEmpty.setVisibility(instances.isEmpty() ? View.VISIBLE : View.GONE);
+        installationsList.addView(newInstallationTile(inflater));
         installationsCount.setText(String.valueOf(instances.size()));
         installationsCount.setVisibility(instances.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    /** The last tile of the list: opens the same screen as "New" in the card header and the Installations item in the rail. */
+    private View newInstallationTile(LayoutInflater inflater) {
+        View tile = inflater.inflate(R.layout.item_urinth_installation_new, installationsList, false);
+        int accent = accent();
+        float density = context.getResources().getDisplayMetrics().density;
+        tile.setBackground(UrinthHomeTheme.newTile(context, accent));
+        UrinthHomeTheme.chip((ImageView) tile.findViewById(R.id.urinth_new_icon), accent, density);
+        ((TextView) tile.findViewById(R.id.urinth_new_title)).setTextColor(AccentShades.text(accent));
+        ((TextView) tile.findViewById(R.id.urinth_new_subtitle)).setText(instances.isEmpty()
+                ? R.string.urinth_installations_tile_first : R.string.urinth_create_profile_subtitle);
+        tile.setOnClickListener(v -> openCreateInstallation());
+        return tile;
     }
 
     /**
@@ -413,48 +593,26 @@ public final class UrinthHomeController {
         perfMemoryValue.setText(HomeFacts.inGigabytes(megabytes)
                 ? context.getString(R.string.urinth_perf_memory_gb, HomeFacts.gigabytes(megabytes))
                 : context.getString(R.string.urinth_perf_memory_mb, megabytes));
+
+        perfScreenValue.setText(screenRate());
     }
 
-    private void renderActivity() {
-        activityList.removeAllViews();
-        LayoutInflater inflater = LayoutInflater.from(context);
-        long now = System.currentTimeMillis();
-        int accent = accent();
-        float density = context.getResources().getDisplayMetrics().density;
-        for (HomeActivityLog.Entry entry : activityEntries) {
-            View row = inflater.inflate(R.layout.item_urinth_activity, activityList, false);
-            ImageView icon = row.findViewById(R.id.urinth_activity_icon);
-            icon.setImageResource(activityIcon(entry.type));
-            UrinthHomeTheme.chip(icon, accent, density);
-            ((TextView) row.findViewById(R.id.urinth_activity_text)).setText(entry.text);
-            ((TextView) row.findViewById(R.id.urinth_activity_age)).setText(ageLabel(now, entry.timeMillis));
-            activityList.addView(row);
+    /** The refresh rate the screen runs at right now, for example "90 Hz". */
+    private String screenRate() {
+        float rate = 0f;
+        try {
+            rate = activity.getWindowManager().getDefaultDisplay().getRefreshRate();
+        } catch (RuntimeException ignored) {
+            // Without a display there is no rate to show.
         }
-        activityEmpty.setVisibility(activityEntries.isEmpty() ? View.VISIBLE : View.GONE);
-    }
-
-    private static int activityIcon(String type) {
-        if (HomeActivityLog.TYPE_PLAY.equals(type)) return R.drawable.ic_urinth_play;
-        if (HomeActivityLog.TYPE_INSTALL.equals(type)) return R.drawable.ic_urinth_plus;
-        if (HomeActivityLog.TYPE_UPDATE.equals(type)) return R.drawable.ic_urinth_refresh;
-        return R.drawable.ic_urinth_clock;
-    }
-
-    private String ageLabel(long now, long then) {
-        HomeActivityLog.Age age = HomeActivityLog.age(now, then);
-        switch (age.unit) {
-            case NOW: return context.getString(R.string.urinth_activity_now);
-            case MINUTES: return context.getString(R.string.urinth_activity_minutes, age.count);
-            case HOURS: return context.getString(R.string.urinth_activity_hours, age.count);
-            case DAYS: return context.getString(R.string.urinth_activity_days, age.count);
-            default: return DateFormat.getDateInstance(DateFormat.SHORT).format(new Date(then));
-        }
+        if (rate < 1f) return "\u2014";
+        return context.getString(R.string.urinth_perf_screen_value, Math.round(rate));
     }
 
     /** The installation chosen for Play: the last one played if it still exists, otherwise the first. */
     private DisplayInstance pickPlayTarget() {
         if (instances.isEmpty()) return null;
-        String remembered = HomeActivityLog.lastPlayedName(context);
+        String remembered = LastPlayed.name(context);
         if (remembered != null) {
             // What is remembered is the installation's unique id; older builds remembered its
             // name, so a name still matches (the first one with that name).
@@ -474,9 +632,7 @@ public final class UrinthHomeController {
             return;
         }
         Instances.setSelectedInstance(instance);
-        HomeActivityLog.setLastPlayedName(context, rememberKey(instance));
-        HomeActivityLog.record(context, HomeActivityLog.TYPE_PLAY,
-                context.getString(R.string.urinth_played, labelFor(instance)));
+        LastPlayed.remember(context, rememberKey(instance));
         ExtraCore.setValue(ExtraConstants.LAUNCH_GAME, true);
         renderLastPlayed();
     }
@@ -507,8 +663,10 @@ public final class UrinthHomeController {
         }
     }
 
-    /** Kept so the host can still tell the home screen that a screen is open over it. */
+    /** The host tells the home page that a screen is open over it (or closed again); the skin viewer does not draw under it. */
     public void setCenterOpen(boolean open) {
+        centerOpen = open;
+        updateViewerPause();
     }
 
     private void openDownloads(DownloadCategory category, View nav) {
@@ -604,7 +762,7 @@ public final class UrinthHomeController {
             seen.put(duplicateKey, count == null ? 1 : count + 1);
             if (count != null) title = title + " #" + (count + 1);
             addInstallationRow(rows, instance, title, subtitle, instance == current, v -> {
-                HomeActivityLog.setLastPlayedName(context, rememberKey(instance));
+                LastPlayed.remember(context, rememberKey(instance));
                 renderLastPlayed();
                 dialog.dismiss();
             });

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The "New installation" tile: a dashed rounded outline with a light ripple. UrinthHomeTheme.newTile draws the same
+     tile in the chosen accent colour; this one is what the layout shows if that ever fails. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#14101828">
+    <item>
+        <shape android:shape="rectangle">
+            <stroke
+                android:width="1.5dp"
+                android:color="@color/urinth_text_disabled"
+                android:dashGap="4dp"
+                android:dashWidth="6dp" />
+            <corners android:radius="12dp" />
+        </shape>
+    </item>
+    <item android:id="@android:id/mask">
+        <shape android:shape="rectangle">
+            <solid android:color="#FFFFFFFF" />
+            <corners android:radius="12dp" />
+        </shape>
+    </item>
+</ripple>

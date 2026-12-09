@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The last tile of the Installations card: opens the "New installation" screen. UrinthHomeController gives it the
+     accent colour and sets the second line. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/urinth_new_tile"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="4dp"
+    android:layout_marginBottom="2dp"
+    android:background="@drawable/urinth_tile_new"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:minHeight="54dp"
+    android:orientation="horizontal"
+    android:paddingStart="8dp"
+    android:paddingTop="7dp"
+    android:paddingEnd="8dp"
+    android:paddingBottom="7dp">
+
+    <ImageView
+        android:id="@+id/urinth_new_icon"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="@drawable/urinth_chip_bg"
+        android:contentDescription="@null"
+        android:padding="11dp"
+        android:src="@drawable/ic_urinth_plus"
+        android:tint="@color/urinth_accent_text" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/urinth_new_title"
+            style="@style/UrinthText.Title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:text="@string/urinth_create_profile_title"
+            android:textColor="@color/urinth_accent_text" />
+
+        <TextView
+            android:id="@+id/urinth_new_subtitle"
+            style="@style/UrinthText.Secondary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:text="@string/urinth_create_profile_subtitle" />
+    </LinearLayout>
+</LinearLayout>

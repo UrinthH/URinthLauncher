@@ -33,7 +33,9 @@ final class UrinthHomeTheme {
     private static final int[] NAV_IDS = {R.id.urinth_nav_home, R.id.urinth_nav_news,
             R.id.urinth_nav_installations, R.id.urinth_nav_settings};
     private static final int[] CHIP_IDS = {R.id.urinth_perf_icon, R.id.urinth_installations_chip,
-            R.id.urinth_activity_chip};
+            R.id.urinth_skin_icon};
+    /** The small labels in a card header (the number of installations, the account type on the skin card). */
+    private static final int[] LABEL_IDS = {R.id.urinth_installations_count, R.id.urinth_skin_kind};
 
     private UrinthHomeTheme() {}
 
@@ -83,10 +85,12 @@ final class UrinthHomeTheme {
             if (chip instanceof ImageView) chip((ImageView) chip, accent, d);
         }
 
-        View count = root.findViewById(R.id.urinth_installations_count);
-        if (count instanceof TextView) {
-            count.setBackground(rounded(tint, 8 * d));
-            ((TextView) count).setTextColor(text);
+        for (int id : LABEL_IDS) {
+            View label = root.findViewById(id);
+            if (label instanceof TextView) {
+                label.setBackground(rounded(tint, 8 * d));
+                ((TextView) label).setTextColor(text);
+            }
         }
         View add = root.findViewById(R.id.urinth_installations_new);
         if (add instanceof TextView) ((TextView) add).setTextColor(text);
@@ -108,12 +112,55 @@ final class UrinthHomeTheme {
         view.setImageTintList(ColorStateList.valueOf(AccentShades.text(accent)));
     }
 
+    /** The "New installation" tile: a dashed outline in the accent colour, with a light ripple. */
+    static Drawable newTile(Context context, int accent) {
+        float d = density(context);
+        GradientDrawable outline = new GradientDrawable();
+        outline.setColor(Color.TRANSPARENT);
+        outline.setCornerRadius(12 * d);
+        outline.setStroke(Math.round(1.5f * d), (accent & 0x00FFFFFF) | 0x99000000, 6 * d, 4 * d);
+        return ripple(RIPPLE, outline, 12 * d);
+    }
+
     /** One row of a dialog list; the current choice gets the accent tint and an accent edge. */
     static Drawable dialogRow(Context context, int accent, boolean current) {
         float d = density(context);
         GradientDrawable shape = rounded(current ? AccentShades.tint(accent) : color(context, R.color.urinth_page), 12 * d);
         if (current) shape.setStroke(Math.round(1.5f * d), accent);
         return ripple(RIPPLE, shape, 12 * d);
+    }
+
+    // ---------------------------------------------------------------- navigation rail
+
+    /**
+     * Spreads the four items of the navigation rail over its height: as tall as the free space allows, between the
+     * normal height and 60dp, so a tall screen has no large empty gap under Settings. Worked out again whenever the
+     * rail changes size.
+     */
+    static void fitNavigation(View sidebar) {
+        sidebar.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                spreadNavigation(sidebar));
+        sidebar.post(() -> spreadNavigation(sidebar));
+    }
+
+    private static void spreadNavigation(View sidebar) {
+        View status = sidebar.findViewById(R.id.urinth_status_text);
+        if (status == null || !(status.getParent() instanceof View)) return;
+        float d = density(sidebar.getContext());
+        int footer = ((View) status.getParent()).getHeight() + Math.round(1 * d);
+        int free = sidebar.getHeight() - sidebar.getPaddingTop() - sidebar.getPaddingBottom() - footer;
+        int gaps = NAV_IDS.length * Math.round(2 * d);
+        int each = (free - gaps) / NAV_IDS.length;
+        each = Math.max(Math.round(44 * d), Math.min(Math.round(60 * d), each));
+        for (int id : NAV_IDS) {
+            View item = sidebar.findViewById(id);
+            if (item == null) continue;
+            ViewGroup.LayoutParams params = item.getLayoutParams();
+            if (params != null && params.height != each) {
+                params.height = each;
+                item.setLayoutParams(params);
+            }
+        }
     }
 
     // ---------------------------------------------------------------- hero photo

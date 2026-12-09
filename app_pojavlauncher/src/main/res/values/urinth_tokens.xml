@@ -43,6 +43,6 @@
     <dimen name="urinth_card_pad">12dp</dimen>
     <dimen name="urinth_row_height">44dp</dimen>
     <dimen name="urinth_control_height">40dp</dimen>
-    <!-- Width of the right-hand column (performance and recent activity), so both rows line up -->
+    <!-- Width of the right-hand column (skin and performance), so both rows line up -->
     <dimen name="urinth_side_column">232dp</dimen>
 </resources>
