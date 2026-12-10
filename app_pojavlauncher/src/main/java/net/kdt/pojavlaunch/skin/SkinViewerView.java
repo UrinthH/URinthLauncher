@@ -139,7 +139,7 @@ public class SkinViewerView extends View {
     }
 
     private boolean isAnimating() {
-        return motion && model != null && attached && !paused && isShown();
+        return motion && model != null && attached && !paused && isShown() && getWindowVisibility() == VISIBLE;
     }
 
     @Override
@@ -277,8 +277,8 @@ public class SkinViewerView extends View {
         rendered++;
         if (rendered < 12) return;
         if (supersample > 1 && averageMs > 9f) {
+            // The next picture is drawn at the view's own size; drawModel makes the smaller buffers when it sees the mismatch.
             supersample = 1;
-            releaseBuffers();
             rendered = 0;
             stale = true;
         } else if (supersample == 1 && averageMs > 14f && minFrameMs < 33L) {

@@ -113,19 +113,19 @@ public final class SkinModel {
             box(list, PART_RIGHT_LEG, true, -4.25f, -0.25f, -2.25f, 0.25f, 12.25f, 2.25f, 0, 32, 4, 12, 4, s, false);
             box(list, PART_LEFT_LEG, true, -0.25f, -0.25f, -2.25f, 4.25f, 12.25f, 2.25f, 0, 48, 4, 12, 4, s, false);
         }
-        return new SkinModel(list, base, 16f, 22f, 35f, 8f);
+        return new SkinModel(list, base, 16f, 26f, 41f, 8f);
     }
 
     /** A flat picture, a square 24 units wide hovering above the floor, for accounts that have no skin to show. */
     public static SkinModel card(int textureWidth, int textureHeight) {
         float half = 12f;
-        float lift = 20f;
+        float lift = 17f;
         List<Face> list = new ArrayList<>();
         list.add(new Face(
                 new float[] {-half, lift + half, 0, half, lift + half, 0, half, lift - half, 0, -half, lift - half, 0},
                 new float[] {0, 0, textureWidth, 0, textureWidth, textureHeight, 0, textureHeight},
                 0, 0, 1, NO_PART, true, true));
-        return new SkinModel(list, 0, 16f, 30f, 38f, 8f);
+        return new SkinModel(list, 0, 14f, 30f, 38f, 8f);
     }
 
     private static void box(List<Face> into, int part, boolean overlay,
