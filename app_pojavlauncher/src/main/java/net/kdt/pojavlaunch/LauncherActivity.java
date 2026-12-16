@@ -174,6 +174,7 @@ public class LauncherActivity extends BaseActivity {
                 case JAVA_ARGUMENTS: name = R.string.urinth_restart_group_java_args; break;
                 case RENDERER: name = R.string.urinth_restart_group_renderer; break;
                 case PERFORMANCE: name = R.string.urinth_restart_group_performance; break;
+                case MOBILEGLUES: name = R.string.urinth_restart_group_mobileglues; break;
                 default: name = R.string.urinth_restart_group_other; break;
             }
             if(names.length() > 0) names.append(", ");

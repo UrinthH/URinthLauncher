@@ -16,7 +16,8 @@ import java.nio.charset.StandardCharsets;
  *   <li>{@code mg_swap_failed.txt}: when, and for which launcher build, a swapped launch ended the way
  *       {@link PerformanceMobileGlues#swapFailed} describes. It only counts for that same build, so an updated
  *       launcher tries MobileGlues again, and only for {@link #HOLD_MS}: after that MobileGlues is tried again
- *       on its own, because nothing in the launcher lets the player clear it by hand.</li>
+ *       on its own. The player can also clear it by hand ({@link #clearFailure}), from the MobileGlues rows in
+ *       Settings.</li>
  * </ul>
  * Everything here is a safety net: no method throws, and a file that cannot be read or written means "nothing
  * recorded".
@@ -80,6 +81,21 @@ final class SwapFailureStore {
             long age = nowMs - failedAt;
             return failedAt > 0 && recorded.substring(bar + 1).equals(buildId) && age >= 0 && age < HOLD_MS;
         } catch (IOException | RuntimeException error) {
+            return false;
+        }
+    }
+
+    /**
+     * Forgets a recorded failure, so the next launch uses MobileGlues again. This is what the "use MobileGlues
+     * again" row in Settings does, for a game that ended for a reason that had nothing to do with the renderer.
+     *
+     * @return true when no failure record is left afterwards
+     */
+    static boolean clearFailure(File dir) {
+        try {
+            File failed = new File(dir, FAILED_NAME);
+            return !failed.exists() || failed.delete();
+        } catch (RuntimeException error) {
             return false;
         }
     }

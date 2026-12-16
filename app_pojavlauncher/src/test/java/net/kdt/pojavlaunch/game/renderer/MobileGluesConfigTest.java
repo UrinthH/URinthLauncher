@@ -32,7 +32,7 @@ public class MobileGluesConfigTest {
         assertFalse(config.computeShader);
         assertTrue(config.timerQuery);
         assertTrue(config.directStateAccess);
-        assertEquals(32, config.glslCacheMb);
+        assertEquals(256, config.glslCacheMb);
         assertEquals(0, config.angleDepthFix);
         assertEquals(0, config.fsr1);
         assertFalse(config.hideEnv);
@@ -48,7 +48,7 @@ public class MobileGluesConfigTest {
                 + "  \"enableExtComputeShader\": 0,\n"
                 + "  \"enableExtTimerQuery\": 1,\n"
                 + "  \"enableExtDirectStateAccess\": 1,\n"
-                + "  \"maxGlslCacheSize\": 32,\n"
+                + "  \"maxGlslCacheSize\": 256,\n"
                 + "  \"angleDepthClearFixMode\": 0,\n"
                 + "  \"customGLVersion\": 46,\n"
                 + "  \"fsr1Setting\": 0,\n"
@@ -127,8 +127,8 @@ public class MobileGluesConfigTest {
         assertEquals(0, MobileGluesConfig.fromMap(with(MobileGluesConfig.KEY_FSR1, "5")).fsr1);
         assertEquals(4, MobileGluesConfig.fromMap(with(MobileGluesConfig.KEY_FSR1, " 4 ")).fsr1);
         // The cache size: out of range goes back to the default, zero is a real choice.
-        assertEquals(32, MobileGluesConfig.fromMap(with(MobileGluesConfig.KEY_GLSL_CACHE_MB, "5000")).glslCacheMb);
-        assertEquals(32, MobileGluesConfig.fromMap(with(MobileGluesConfig.KEY_GLSL_CACHE_MB, "-3")).glslCacheMb);
+        assertEquals(256, MobileGluesConfig.fromMap(with(MobileGluesConfig.KEY_GLSL_CACHE_MB, "5000")).glslCacheMb);
+        assertEquals(256, MobileGluesConfig.fromMap(with(MobileGluesConfig.KEY_GLSL_CACHE_MB, "-3")).glslCacheMb);
         assertEquals(0, MobileGluesConfig.fromMap(with(MobileGluesConfig.KEY_GLSL_CACHE_MB, "0")).glslCacheMb);
         assertEquals(1024, MobileGluesConfig.fromMap(with(MobileGluesConfig.KEY_GLSL_CACHE_MB, "1024")).glslCacheMb);
         // Wrong types and words.
@@ -201,7 +201,7 @@ public class MobileGluesConfigTest {
     public void theLogLineSaysWhatWasChosen() {
         String text = MobileGluesConfig.defaults().describe();
         assertTrue(text, text.contains("OpenGL 4.6"));
-        assertTrue(text, text.contains("shader cache 32 MB"));
+        assertTrue(text, text.contains("shader cache 256 MB"));
         assertTrue(text, text.contains("multi-draw automatic"));
         assertTrue(text, text.contains("hide env off"));
         Map<String, Object> chosen = with(

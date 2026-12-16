@@ -77,10 +77,11 @@ public class PerformanceProfileTest {
     }
 
     @Test
-    public void theMobileGluesFileKeepsTheResolutionAndTheUpscalerAlone() {
-        MobileGluesConfig config = PerformanceProfile.mobileGlues();
+    public void theMobileGluesFileKeepsTheResolutionAndTheUpscalerAloneUntilThePlayerChoosesOtherwise() {
+        MobileGluesConfig config = PerformanceProfile.mobileGlues(Collections.<String, Object>emptyMap());
         assertEquals(0, config.fsr1);
         assertEquals(256, config.glslCacheMb);
+        assertEquals(PerformanceProfile.MOBILEGLUES_SHADER_CACHE_MB, config.glslCacheMb);
         assertEquals(MobileGluesConfig.DEFAULT_GL_VERSION, config.glVersion);
         assertEquals(MobileGluesConfig.DEFAULT_ANGLE, config.angle);
         assertEquals(MobileGluesConfig.DEFAULT_NO_ERROR, config.noError);
@@ -89,20 +90,48 @@ public class PerformanceProfileTest {
         assertTrue(json, json.contains("\"maxGlslCacheSize\": 256"));
         assertTrue(json, json.contains("\"fsr1Setting\": 0"));
         assertFalse(json, json.contains("multidraw"));
+        // No stored preferences at all is the same as nothing chosen.
+        assertEquals(json, PerformanceProfile.mobileGlues(null).toJson());
+    }
+
+    @Test
+    public void whatThePlayerChoseInSettingsReachesTheMobileGluesFile() {
+        Map<String, Object> stored = new HashMap<>();
+        stored.put(MobileGluesConfig.KEY_GLSL_CACHE_MB, "64");
+        stored.put(MobileGluesConfig.KEY_COMPUTE_SHADER, true);
+        stored.put(MobileGluesConfig.KEY_DIRECT_STATE_ACCESS, false);
+        stored.put(MobileGluesConfig.KEY_ORDER_ELEMENTS_BASE_VERTEX, "unroll, basevertex");
+        stored.put("resolutionRatio", 70);
+        String json = PerformanceProfile.mobileGlues(stored).toJson();
+        assertTrue(json, json.contains("\"maxGlslCacheSize\": 64"));
+        assertTrue(json, json.contains("\"enableExtComputeShader\": 1"));
+        assertTrue(json, json.contains("\"enableExtDirectStateAccess\": 0"));
+        assertTrue(json, json.contains("\"multidrawOrderElementsBaseVertex\": \"unroll,basevertex\""));
+        // Everything else is still the default, and a damaged value is not passed on.
+        assertTrue(json, json.contains("\"enableANGLE\": 0"));
+        stored.put(MobileGluesConfig.KEY_GLSL_CACHE_MB, "lots");
+        assertTrue(PerformanceProfile.mobileGlues(stored).toJson().contains("\"maxGlslCacheSize\": 256"));
     }
 
     @Test
     public void everyKeyOfTheRemovedScreensIsRetired() {
         for (String key : AdvancedPerformance.allKeys()) assertTrue(key, PerformanceProfile.isRetired(key));
         for (String key : Arrays.asList("performanceMode", "performanceModeDefaultOn", "perfMobileGlues",
-                "rendererBeforePerformanceMode", "advQuickSetup",
-                MobileGluesConfig.KEY_GL_VERSION, MobileGluesConfig.KEY_ANGLE, MobileGluesConfig.KEY_NO_ERROR,
-                MobileGluesConfig.KEY_COMPUTE_SHADER, MobileGluesConfig.KEY_TIMER_QUERY,
-                MobileGluesConfig.KEY_DIRECT_STATE_ACCESS, MobileGluesConfig.KEY_GLSL_CACHE_MB,
-                MobileGluesConfig.KEY_ANGLE_DEPTH_FIX, MobileGluesConfig.KEY_FSR1, MobileGluesConfig.KEY_HIDE_ENV)) {
+                "rendererBeforePerformanceMode", "advQuickSetup")) {
             assertTrue(key, PerformanceProfile.isRetired(key));
         }
-        for (String key : MobileGluesConfig.ORDER_KEYS) assertTrue(key, PerformanceProfile.isRetired(key));
+    }
+
+    @Test
+    public void theMobileGluesKeysAreSettingsAgainAndNeverRetired() {
+        for (String key : Arrays.asList(MobileGluesConfig.KEY_GL_VERSION, MobileGluesConfig.KEY_ANGLE,
+                MobileGluesConfig.KEY_NO_ERROR, MobileGluesConfig.KEY_COMPUTE_SHADER,
+                MobileGluesConfig.KEY_TIMER_QUERY, MobileGluesConfig.KEY_DIRECT_STATE_ACCESS,
+                MobileGluesConfig.KEY_GLSL_CACHE_MB, MobileGluesConfig.KEY_ANGLE_DEPTH_FIX,
+                MobileGluesConfig.KEY_FSR1, MobileGluesConfig.KEY_HIDE_ENV)) {
+            assertFalse(key, PerformanceProfile.isRetired(key));
+        }
+        for (String key : MobileGluesConfig.ORDER_KEYS) assertFalse(key, PerformanceProfile.isRetired(key));
     }
 
     @Test
@@ -124,12 +153,15 @@ public class PerformanceProfileTest {
         stored.put("renderer", "opengles3_ltw");
         stored.put("advGc", "serial");
         stored.put("mgFsr1", "2");
+        stored.put("perfMobileGlues", false);
         stored.put("performanceMode", true);
         List<String> stale = PerformanceProfile.staleKeys(Arrays.asList("resolutionRatio", "advGc", "renderer",
-                "mgFsr1", "performanceMode"));
-        assertEquals(Arrays.asList("advGc", "mgFsr1", "performanceMode"), stale);
+                "mgFsr1", "perfMobileGlues", "performanceMode"));
+        // mgFsr1 is a setting again; the MobileGlues switch and the Performance Mode switch are gone.
+        assertEquals(Arrays.asList("advGc", "perfMobileGlues", "performanceMode"), stale);
         assertTrue(PerformanceProfile.staleKeys(stored.keySet()).containsAll(stale));
         assertFalse(PerformanceProfile.staleKeys(stored.keySet()).contains("resolutionRatio"));
+        assertFalse(PerformanceProfile.staleKeys(stored.keySet()).contains("mgFsr1"));
         assertTrue(PerformanceProfile.staleKeys(null).isEmpty());
         assertTrue(PerformanceProfile.staleKeys(Collections.<String>emptyList()).isEmpty());
     }

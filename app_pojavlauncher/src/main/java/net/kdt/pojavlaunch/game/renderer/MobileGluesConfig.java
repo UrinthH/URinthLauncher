@@ -72,7 +72,13 @@ public final class MobileGluesConfig {
     public static final boolean DEFAULT_COMPUTE_SHADER = false;
     public static final boolean DEFAULT_TIMER_QUERY = true;
     public static final boolean DEFAULT_DIRECT_STATE_ACCESS = true;
-    public static final int DEFAULT_GLSL_CACHE_MB = 32;
+    /**
+     * 256 MB, not MobileGlues' own 32 MB: translating a shader pack's programs takes tens of seconds, and a
+     * cache that holds several packs keeps every later start from doing it again. A pack that fits is only
+     * ever read back; the whole file is written out again whenever new shaders are added, which is the one
+     * moment a very large cache costs a pause (see the cache row in Settings).
+     */
+    public static final int DEFAULT_GLSL_CACHE_MB = 256;
     public static final int DEFAULT_ANGLE_DEPTH_FIX = 0;
     public static final int DEFAULT_FSR1 = 0;
     public static final boolean DEFAULT_HIDE_ENV = false;

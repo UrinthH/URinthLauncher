@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings > MobileGlues. Every row is a real setting: its key is one of MobileGluesConfig.*, which writes
+     MobileGlues' config.json at each launch. The "(default)" labels and the defaultValue in
+     pref_all_settings.xml follow MobileGluesConfig.DEFAULT_*; a unit test keeps them equal. -->
+<resources>
+    <string name="urinth_set_cat_mobileglues">MobileGlues</string>
+
+    <string name="urinth_mg_info_title">How these settings work</string>
+    <string name="urinth_mg_info_summary">They are used whenever the game runs on MobileGlues, also in Performance Mode. The launcher writes them into MobileGlues\' config file at every start, so the settings inside the MobileGlues app are not used here. A change applies the next time the game starts. The defaults are the values this launcher is tuned for.</string>
+
+    <!-- What the last game start did; read from the game log (MobileGluesReport) -->
+    <string name="urinth_mg_status_title">Last game start</string>
+    <string name="urinth_mg_status_none">There is no game log yet. After the next start, this row shows what MobileGlues did with your settings.</string>
+    <string name="urinth_mg_status_not_used">The last start did not run on MobileGlues, so there is nothing to report. Performance Mode uses MobileGlues whenever its plugin app is installed.</string>
+    <string name="urinth_mg_status_used">MobileGlues %1$s took your settings.</string>
+    <string name="urinth_mg_status_used_plain">MobileGlues took your settings.</string>
+    <string name="urinth_mg_status_ignored">MobileGlues did not take the launcher\'s settings and used its own instead (shader cache %1$s). Update the MobileGlues plugin app, then start the game again.</string>
+    <string name="urinth_mg_status_cache">Shader cache: %1$s.</string>
+    <string name="urinth_mg_status_cache_off">off</string>
+    <string name="urinth_mg_status_gl">OpenGL %1$s.</string>
+    <string name="urinth_mg_status_gpu">GPU: %1$s.</string>
+    <string name="urinth_mg_status_draw">Terrain is drawn with: %1$s.</string>
+    <string name="urinth_mg_status_draw_single">This GPU has no multi-draw indirect, so MobileGlues sends the draws one by one.</string>
+    <string name="urinth_mg_status_damaged">MobileGlues found its shader cache damaged and cleared it.</string>
+
+    <!-- Shown only while a failed game holds MobileGlues back (PerformanceMobileGluesGuard) -->
+    <string name="urinth_mg_retry_title">MobileGlues is on hold</string>
+    <string name="urinth_mg_retry_summary">The last game on MobileGlues ended with an error soon after it started, so the launcher uses LTW for now. If the error came from a mod and not from the renderer, tap here to use MobileGlues again from the next start.</string>
+    <string name="urinth_mg_retry_done">MobileGlues will be used again at the next start</string>
+
+    <string name="urinth_mg_gl_title">OpenGL version shown to the game</string>
+    <string name="urinth_mg_gl_desc">What MobileGlues tells the game. Your phone\'s own driver (OpenGL ES) still does the real work, and its level can\'t be raised.</string>
+    <string name="urinth_mg_angle_title">ANGLE</string>
+    <string name="urinth_mg_angle_desc">ANGLE runs OpenGL ES on top of Vulkan. MobileGlues only supports it on some Adreno phones; forcing it on other phones can break the game.</string>
+    <string name="urinth_mg_noerror_title">OpenGL error handling</string>
+    <string name="urinth_mg_noerror_desc">Whether MobileGlues reports a failed shader build or an incomplete framebuffer to the game as a success. This is a compatibility switch for shader packs that fail to build, not a speed setting, and it hides real problems.</string>
+    <string name="urinth_mg_compute_title">Compute shaders</string>
+    <string name="urinth_mg_compute_summary">Let the game use compute shaders. Only a few mods need them. Off by default.</string>
+    <string name="urinth_mg_timer_title">GPU timer queries</string>
+    <string name="urinth_mg_timer_summary">Let the game ask the GPU how long its work takes. Some mods and profilers use this. On by default.</string>
+    <string name="urinth_mg_dsa_title">Direct state access</string>
+    <string name="urinth_mg_dsa_summary">Offer the newer, leaner OpenGL calls known as direct state access. On by default.</string>
+    <string name="urinth_mg_cache_title">Shader cache</string>
+    <string name="urinth_mg_cache_desc">MobileGlues remembers the shaders it has already translated, so later starts skip that work. Translating a shader pack takes tens of seconds, so a larger cache pays off when you switch between packs. Whenever new shaders are added the whole file is written again, which can pause the game for a moment if the cache is very large. Off means no cache.</string>
+    <string name="urinth_mg_depthfix_title">ANGLE depth-clear fix</string>
+    <string name="urinth_mg_depthfix_desc">A workaround for depth glitches that can show up with ANGLE. It only matters while ANGLE is on.</string>
+    <string name="urinth_mg_fsr_title">FSR 1 upscaling</string>
+    <string name="urinth_mg_fsr_desc">Draws the game smaller and upscales it with AMD FSR 1. Experimental in MobileGlues, and it changes the render resolution, so it stays off unless you choose it.</string>
+    <string name="urinth_mg_hide_title">Hide MobileGlues from the game</string>
+    <string name="urinth_mg_hide_summary">Shows made-up names instead of \"MobileGlues\" and hides its extra extensions, for mods that refuse to run on it. The version text gets random letters, so leave it off unless a mod needs it.</string>
+
+    <!-- The shader cache file on this phone -->
+    <string name="urinth_mg_cachefile_title">Shader cache file</string>
+    <string name="urinth_mg_cachefile_empty">No cache file yet. MobileGlues creates it while the game runs.</string>
+    <string name="urinth_mg_cachefile_size">%1$s on this phone. Tap to delete it; MobileGlues builds it again when the game needs the shaders.</string>
+    <string name="urinth_mg_cachefile_confirm">The saved shaders are deleted. The next start translates them again, which takes longer once. Close the game first if it is still running in the background.</string>
+    <string name="urinth_mg_cachefile_done">Shader cache deleted</string>
+    <string name="urinth_mg_cachefile_failed">The shader cache could not be deleted</string>
+
+    <string name="urinth_mg_order_auto">Automatic (default)</string>
+    <string name="urinth_mg_order_inherit">Uses the order above</string>
+    <string name="urinth_mg_order_title">Multi-draw order</string>
+    <string name="urinth_mg_order_message">How MobileGlues draws many pieces of terrain at once. Type method names, best first, separated by commas: native, multiindirect, multibasevertex, multiarrays, indirect, basevertex, unroll, compute. Leave it empty for MobileGlues\' automatic choice, which prefers methods that draw in one call and falls back to drawing piece by piece when the GPU cannot. Unknown names are dropped.</string>
+    <string name="urinth_mg_order_arrays_title">glMultiDrawArrays order</string>
+    <string name="urinth_mg_order_arrays_message">Overrides the order above for this call only. Names that apply here: unroll, multiarrays, multiindirect. Leave empty to use the order above.</string>
+    <string name="urinth_mg_order_elements_title">glMultiDrawElements order</string>
+    <string name="urinth_mg_order_elements_message">Overrides the order above for this call only. Names that apply here: unroll, indirect, multiindirect, multibasevertex, multiarrays. Leave empty to use the order above.</string>
+    <string name="urinth_mg_order_basevertex_title">glMultiDrawElementsBaseVertex order</string>
+    <string name="urinth_mg_order_basevertex_message">Overrides the order above for this call only. This is the call Sodium draws terrain with. Names that apply here: unroll, basevertex, indirect, multiindirect, multibasevertex, compute. Leave empty to use the order above.</string>
+    <string name="urinth_mg_order_arrays_indirect_title">glMultiDrawArraysIndirect order</string>
+    <string name="urinth_mg_order_arrays_indirect_message">Overrides the order above for this call only. Names that apply here: indirect, multiindirect. Leave empty to use the order above.</string>
+    <string name="urinth_mg_order_elements_indirect_title">glMultiDrawElementsIndirect order</string>
+    <string name="urinth_mg_order_elements_indirect_message">Overrides the order above for this call only. Names that apply here: indirect, multiindirect. Leave empty to use the order above.</string>
+    <string name="urinth_mg_order_ignored">Not a method name, ignored: %1$s</string>
+
+    <string name="urinth_mg_reset_title">Reset MobileGlues settings</string>
+    <string name="urinth_mg_reset_summary">Puts every MobileGlues setting back to its default.</string>
+    <string name="urinth_mg_reset_confirm">Every MobileGlues setting above goes back to its default.</string>
+    <string name="urinth_mg_reset_done">MobileGlues settings reset</string>
+
+    <string-array name="urinth_mg_gl_version_names">
+        <item>OpenGL 3.2</item>
+        <item>OpenGL 3.3</item>
+        <item>OpenGL 4.0</item>
+        <item>OpenGL 4.1</item>
+        <item>OpenGL 4.2</item>
+        <item>OpenGL 4.3</item>
+        <item>OpenGL 4.4</item>
+        <item>OpenGL 4.5</item>
+        <item>OpenGL 4.6 (default)</item>
+    </string-array>
+    <string-array name="urinth_mg_gl_version_values">
+        <item>32</item>
+        <item>33</item>
+        <item>40</item>
+        <item>41</item>
+        <item>42</item>
+        <item>43</item>
+        <item>44</item>
+        <item>45</item>
+        <item>46</item>
+    </string-array>
+
+    <string-array name="urinth_mg_angle_names">
+        <item>Off if possible (default)</item>
+        <item>On if possible</item>
+        <item>Always off</item>
+        <item>Always on</item>
+    </string-array>
+    <string-array name="urinth_mg_angle_values">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+    </string-array>
+
+    <string-array name="urinth_mg_noerror_names">
+        <item>Automatic (default)</item>
+        <item>Off</item>
+        <item>Level 1: hide shader errors</item>
+        <item>Level 2: also hide framebuffer errors</item>
+    </string-array>
+    <string-array name="urinth_mg_noerror_values">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+    </string-array>
+
+    <string-array name="urinth_mg_cache_names">
+        <item>Off</item>
+        <item>16 MB</item>
+        <item>32 MB</item>
+        <item>64 MB</item>
+        <item>128 MB</item>
+        <item>256 MB (default)</item>
+    </string-array>
+    <string-array name="urinth_mg_cache_values">
+        <item>0</item>
+        <item>16</item>
+        <item>32</item>
+        <item>64</item>
+        <item>128</item>
+        <item>256</item>
+    </string-array>
+
+    <string-array name="urinth_mg_depthfix_names">
+        <item>Off (default)</item>
+        <item>Mode 1</item>
+        <item>Mode 2</item>
+    </string-array>
+    <string-array name="urinth_mg_depthfix_values">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+    </string-array>
+
+    <string-array name="urinth_mg_fsr_names">
+        <item>Off (default)</item>
+        <item>Ultra quality</item>
+        <item>Quality</item>
+        <item>Balanced</item>
+        <item>Performance</item>
+    </string-array>
+    <string-array name="urinth_mg_fsr_values">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+        <item>4</item>
+    </string-array>
+</resources>

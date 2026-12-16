@@ -12,5 +12,6 @@
     <string name="urinth_restart_group_java_args">Java arguments</string>
     <string name="urinth_restart_group_renderer">Renderer</string>
     <string name="urinth_restart_group_performance">Heat and CPU options</string>
+    <string name="urinth_restart_group_mobileglues">MobileGlues settings</string>
     <string name="urinth_restart_group_other">Other launch options</string>
 </resources>

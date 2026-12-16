@@ -4,16 +4,19 @@ import android.content.Context;
 import android.util.Log;
 
 import net.kdt.pojavlaunch.Logger;
+import net.kdt.pojavlaunch.prefs.LauncherPreferences;
 import net.kdt.pojavlaunch.prefs.PerformanceProfile;
 
 import java.io.File;
+import java.util.Collections;
 import java.util.Map;
 
 /**
- * Hands the fixed MobileGlues settings ({@link PerformanceProfile#mobileGlues}) to MobileGlues at launch:
+ * Hands the player's MobileGlues settings ({@link PerformanceProfile#mobileGlues}) to MobileGlues at launch:
  * writes {@code config.json} into the launcher's own folder ({@link MobileGluesFolder}) and sets
  * {@code MG_DIR_PATH} to it. A launcher that sets that variable is one MobileGlues treats as known, so it
- * reads the file instead of forcing its built-in defaults (see {@link MobileGluesConfig}).
+ * reads the file instead of forcing its built-in defaults (see {@link MobileGluesConfig}). Whatever the player
+ * has not changed in Settings is the tuned default.
  */
 public final class MobileGluesLaunch {
     private static final String TAG = "MobileGluesLaunch";
@@ -36,7 +39,7 @@ public final class MobileGluesLaunch {
      */
     public static void apply(Context context, Map<String, String> env) {
         try {
-            MobileGluesConfig config = PerformanceProfile.mobileGlues();
+            MobileGluesConfig config = PerformanceProfile.mobileGlues(storedValues());
             File dir = folder(context);
             if (dir == null) {
                 note("could not make a folder for MobileGlues settings, so MobileGlues uses its own defaults");
@@ -49,6 +52,12 @@ public final class MobileGluesLaunch {
             Log.w(TAG, "Could not hand the MobileGlues settings over", error);
             note("could not write the MobileGlues settings (" + error + "), so MobileGlues uses its own defaults");
         }
+    }
+
+    /** What Settings has stored; empty when the preferences are not loaded, which means "all defaults". */
+    private static Map<String, ?> storedValues() {
+        if (LauncherPreferences.DEFAULT_PREF == null) return Collections.<String, Object>emptyMap();
+        return LauncherPreferences.DEFAULT_PREF.getAll();
     }
 
     private static void note(String text) {

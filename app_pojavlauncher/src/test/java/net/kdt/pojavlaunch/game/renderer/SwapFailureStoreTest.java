@@ -127,4 +127,30 @@ public class SwapFailureStoreTest {
         assertFalse(SwapFailureStore.onGameExit(missing, BUILD, START + 1L, 1, false));
         assertFalse(SwapFailureStore.lastSwapFailed(missing, BUILD, START));
     }
+
+    @Test
+    public void thePlayerCanClearAFailureAndMobileGluesIsUsedAgainAtOnce() throws IOException {
+        File dir = freshDir();
+        SwapFailureStore.markLaunch(dir, true, START);
+        // A mod crashed the game a minute in: exit code 1, no signal.
+        assertTrue(SwapFailureStore.onGameExit(dir, BUILD, SOON, 1, false));
+        assertTrue(SwapFailureStore.lastSwapFailed(dir, BUILD, SOON + 1L));
+        assertTrue(SwapFailureStore.clearFailure(dir));
+        assertFalse(new File(dir, SwapFailureStore.FAILED_NAME).exists());
+        assertFalse(SwapFailureStore.lastSwapFailed(dir, BUILD, SOON + 2L));
+        // Clearing again, or when nothing was ever recorded, is fine too.
+        assertTrue(SwapFailureStore.clearFailure(dir));
+        assertTrue(SwapFailureStore.clearFailure(freshDir()));
+    }
+
+    @Test
+    public void aFailureRecordedAfterTheClearHoldsMobileGluesBackAgain() throws IOException {
+        File dir = freshDir();
+        SwapFailureStore.markLaunch(dir, true, START);
+        assertTrue(SwapFailureStore.onGameExit(dir, BUILD, SOON, 1, false));
+        assertTrue(SwapFailureStore.clearFailure(dir));
+        SwapFailureStore.markLaunch(dir, true, SOON + 10L);
+        assertTrue(SwapFailureStore.onGameExit(dir, BUILD, SOON + 20_000L, 255, false));
+        assertTrue(SwapFailureStore.lastSwapFailed(dir, BUILD, SOON + 30_000L));
+    }
 }

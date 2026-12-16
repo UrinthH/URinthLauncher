@@ -6,6 +6,8 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import net.kdt.pojavlaunch.game.renderer.MobileGluesConfig;
+
 import org.junit.Test;
 
 import java.util.Arrays;
@@ -58,8 +60,48 @@ public class LaunchFingerprintTest {
             changed.put(key, change[1]);
             assertEquals(key, Collections.singletonList(key), before.differences(LaunchFingerprint.of(changed)));
         }
+        // The MobileGlues options are one entry: the settings file the game receives for them.
+        Map<String, Object> mobileGlues = stored();
+        mobileGlues.put("mgFsr1", "3");
+        assertEquals(Collections.singletonList(LaunchFingerprint.KEY_MOBILEGLUES),
+                before.differences(LaunchFingerprint.of(mobileGlues)));
+        covered.add(LaunchFingerprint.KEY_MOBILEGLUES);
         // A setting added to the class without a row here would go untested.
         assertEquals(new java.util.TreeSet<>(LaunchFingerprint.trackedKeys()), new java.util.TreeSet<>(covered));
+    }
+
+    @Test
+    public void everyMobileGluesOptionChangesIt() {
+        LaunchFingerprint before = LaunchFingerprint.of(stored());
+        Object[][] changes = {
+                {MobileGluesConfig.KEY_GL_VERSION, "40"}, {MobileGluesConfig.KEY_ANGLE, "1"},
+                {MobileGluesConfig.KEY_NO_ERROR, "2"}, {MobileGluesConfig.KEY_COMPUTE_SHADER, true},
+                {MobileGluesConfig.KEY_TIMER_QUERY, false}, {MobileGluesConfig.KEY_DIRECT_STATE_ACCESS, false},
+                {MobileGluesConfig.KEY_GLSL_CACHE_MB, "64"}, {MobileGluesConfig.KEY_ANGLE_DEPTH_FIX, "1"},
+                {MobileGluesConfig.KEY_FSR1, "2"}, {MobileGluesConfig.KEY_HIDE_ENV, true},
+                {MobileGluesConfig.KEY_ORDER, "unroll"}, {MobileGluesConfig.KEY_ORDER_ARRAYS, "unroll"},
+                {MobileGluesConfig.KEY_ORDER_ELEMENTS, "unroll"},
+                {MobileGluesConfig.KEY_ORDER_ELEMENTS_BASE_VERTEX, "unroll"},
+                {MobileGluesConfig.KEY_ORDER_ARRAYS_INDIRECT, "indirect"},
+                {MobileGluesConfig.KEY_ORDER_ELEMENTS_INDIRECT, "indirect"},
+        };
+        for (Object[] change : changes) {
+            Map<String, Object> changed = stored();
+            changed.put((String) change[0], change[1]);
+            assertEquals((String) change[0], Collections.singletonList(LaunchFingerprint.KEY_MOBILEGLUES),
+                    before.differences(LaunchFingerprint.of(changed)));
+        }
+    }
+
+    @Test
+    public void aMobileGluesOptionLeftAtItsDefaultIsTheSameAsOneNeverStored() {
+        Map<String, Object> explicit = stored();
+        explicit.put(MobileGluesConfig.KEY_GLSL_CACHE_MB, "256");
+        explicit.put(MobileGluesConfig.KEY_GL_VERSION, "46");
+        explicit.put(MobileGluesConfig.KEY_TIMER_QUERY, true);
+        // A damaged value reaches the game as the default, so it is no change either.
+        explicit.put(MobileGluesConfig.KEY_FSR1, "not a number");
+        assertTrue(LaunchFingerprint.of(stored()).differences(LaunchFingerprint.of(explicit)).isEmpty());
     }
 
     @Test
@@ -69,7 +111,6 @@ public class LaunchFingerprintTest {
         retired.put("performanceMode", false);
         retired.put("perfMobileGlues", false);
         retired.put(AdvancedPerformance.KEY_GC, "serial");
-        retired.put("mgFsr1", "3");
         assertTrue(LaunchFingerprint.of(stored()).differences(LaunchFingerprint.of(retired)).isEmpty());
     }
 
@@ -123,12 +164,14 @@ public class LaunchFingerprintTest {
         assertEquals(LaunchFingerprint.Group.RENDERER, LaunchFingerprint.groupOf("renderer"));
         assertEquals(LaunchFingerprint.Group.PERFORMANCE, LaunchFingerprint.groupOf("sustainedPerformance"));
         assertEquals(LaunchFingerprint.Group.PERFORMANCE, LaunchFingerprint.groupOf("bigCoreAffinity"));
+        assertEquals(LaunchFingerprint.Group.MOBILEGLUES, LaunchFingerprint.groupOf(LaunchFingerprint.KEY_MOBILEGLUES));
         assertEquals(LaunchFingerprint.Group.OTHER, LaunchFingerprint.groupOf("force_vsync"));
         assertEquals(LaunchFingerprint.Group.OTHER, LaunchFingerprint.groupOf("somethingNew"));
         assertEquals(LaunchFingerprint.Group.OTHER, LaunchFingerprint.groupOf(null));
         assertEquals(Arrays.asList(LaunchFingerprint.Group.MEMORY, LaunchFingerprint.Group.RENDERER,
-                        LaunchFingerprint.Group.PERFORMANCE),
-                LaunchFingerprint.groups(Arrays.asList("bigCoreAffinity", "renderer", "allocation")));
+                        LaunchFingerprint.Group.PERFORMANCE, LaunchFingerprint.Group.MOBILEGLUES),
+                LaunchFingerprint.groups(Arrays.asList(LaunchFingerprint.KEY_MOBILEGLUES, "bigCoreAffinity",
+                        "renderer", "allocation")));
         assertTrue(LaunchFingerprint.groups(null).isEmpty());
     }
 

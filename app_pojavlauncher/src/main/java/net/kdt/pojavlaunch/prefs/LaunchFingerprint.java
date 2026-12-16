@@ -1,5 +1,7 @@
 package net.kdt.pojavlaunch.prefs;
 
+import net.kdt.pojavlaunch.game.renderer.MobileGluesConfig;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -20,15 +22,20 @@ import java.util.TreeSet;
  * running game is out of date and the player should be asked to restart it.
  *
  * Only settings that are read when the game starts are in it: the memory, the Java arguments, the renderer,
- * the two heat and CPU switches and a few graphics options. The performance profile (Performance Mode, the
- * garbage collector and memory options, MobileGlues) is the same for every launch of a launcher build, so it
- * is not part of it. Pure Java, no Android classes.
+ * the two heat and CPU switches, the MobileGlues options and a few graphics options. The MobileGlues options
+ * are written the way the game receives them (a missing or damaged value counts as its default), so a value
+ * that was never touched and one that was set to its default are the same thing. The performance profile
+ * (Performance Mode, the garbage collector and memory options) is the same for every launch of a launcher
+ * build, so it is not part of it. Pure Java, no Android classes.
  */
 public final class LaunchFingerprint {
     /** What a changed setting belongs to; the restart question names these, not the individual keys. */
     public enum Group {
-        MEMORY, JAVA_ARGUMENTS, RENDERER, PERFORMANCE, OTHER
+        MEMORY, JAVA_ARGUMENTS, RENDERER, PERFORMANCE, MOBILEGLUES, OTHER
     }
+
+    /** The stand-in key for all the MobileGlues options: the settings file the game receives for them. */
+    public static final String KEY_MOBILEGLUES = "mobileGluesConfig";
 
     /** What a setting that depends on the phone and was never stored is written as. */
     private static final String UNSET = "-";
@@ -74,6 +81,7 @@ public final class LaunchFingerprint {
     public static List<String> trackedKeys() {
         List<String> keys = new ArrayList<>();
         for (Item item : ITEMS) keys.add(item.key);
+        keys.add(KEY_MOBILEGLUES);
         return keys;
     }
 
@@ -84,6 +92,7 @@ public final class LaunchFingerprint {
         for (Item item : ITEMS) {
             values.put(item.key, text(source.get(item.key), item.defaultText));
         }
+        values.put(KEY_MOBILEGLUES, MobileGluesConfig.fromMap(source).toJson());
         return new LaunchFingerprint(values);
     }
 
@@ -108,6 +117,7 @@ public final class LaunchFingerprint {
     /** What a key belongs to; a key this class does not know belongs to {@link Group#OTHER}. */
     public static Group groupOf(String key) {
         if (key == null) return Group.OTHER;
+        if (KEY_MOBILEGLUES.equals(key)) return Group.MOBILEGLUES;
         for (Item item : ITEMS) if (item.key.equals(key)) return item.group;
         return Group.OTHER;
     }
@@ -140,7 +150,7 @@ public final class LaunchFingerprint {
         return values.isEmpty() ? null : new LaunchFingerprint(values);
     }
 
-    /** Keeps a value on one line: the Java arguments can be several lines long. */
+    /** Keeps a value on one line: the Java arguments and the MobileGlues file are several lines long. */
     private static String escape(String value) {
         StringBuilder out = new StringBuilder(value.length() + 8);
         for (int i = 0; i < value.length(); i++) {

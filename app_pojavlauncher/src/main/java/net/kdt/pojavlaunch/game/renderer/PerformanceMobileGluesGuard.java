@@ -53,6 +53,12 @@ public final class PerformanceMobileGluesGuard {
         }
     }
 
+    /** Lets the next launch use MobileGlues again, whatever the last one did (the player asked for it in Settings). */
+    public static boolean clearFailure(Context context) {
+        File dir = dir(context);
+        return dir == null || SwapFailureStore.clearFailure(dir);
+    }
+
     /** Whether this launcher build saw a swapped launch fail a short while ago, so the swap is held back. */
     public static boolean lastSwapFailed(Context context) {
         File dir = dir(context);

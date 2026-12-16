@@ -52,6 +52,10 @@ import net.kdt.pojavlaunch.prefs.CustomSeekBarPreference;
 import net.kdt.pojavlaunch.progresskeeper.ProgressKeeper;
 import net.kdt.pojavlaunch.tasks.DataMigrator;
 import net.kdt.pojavlaunch.game.renderer.GraphicsApi;
+import net.kdt.pojavlaunch.game.renderer.MobileGluesCache;
+import net.kdt.pojavlaunch.game.renderer.MobileGluesConfig;
+import net.kdt.pojavlaunch.game.renderer.MobileGluesLaunch;
+import net.kdt.pojavlaunch.game.renderer.MobileGluesReport;
 import net.kdt.pojavlaunch.game.renderer.RendererApiPolicy;
 import net.kdt.pojavlaunch.game.renderer.PerformanceMobileGluesGuard;
 import net.kdt.pojavlaunch.game.renderer.PerformanceStatus;
@@ -121,6 +125,7 @@ public class LauncherPreferenceFragment extends PreferenceFragmentCompat impleme
         addPreferencesFromResource(allSettingsPage ? R.xml.pref_all_settings : R.xml.pref_main);
         if (allSettingsPage) {
             setupAllSettings();
+            setupMobileGlues();
         }
         setupNotificationRequestPreference();
         // The title and state chips on top of the full settings list (it sorts before every other row).
@@ -328,6 +333,179 @@ public class LauncherPreferenceFragment extends PreferenceFragmentCompat impleme
     protected int maxAllocationMb() {
         int deviceRam = Tools.getTotalDeviceMemory(requireContext());
         return (Architecture.is32BitsDevice() || deviceRam < 2048) ? Math.min(1024, deviceRam) : deviceRam - (deviceRam < 3064 ? 800 : 1024);
+    }
+
+    /**
+     * The MobileGlues category. Each list shows what it is set to and what it does, the typed multi-draw
+     * orders are cleaned the way MobileGlues reads them, and the last row puts everything back to the
+     * defaults. The values themselves are written into MobileGlues' config file at launch
+     * (MobileGluesLaunch). Two rows only report: what MobileGlues did at the last start, and the size of
+     * its shader cache file, which can be deleted from here.
+     */
+    protected void setupMobileGlues() {
+        describeList(MobileGluesConfig.KEY_GL_VERSION, R.string.urinth_mg_gl_desc);
+        describeList(MobileGluesConfig.KEY_ANGLE, R.string.urinth_mg_angle_desc);
+        describeList(MobileGluesConfig.KEY_NO_ERROR, R.string.urinth_mg_noerror_desc);
+        describeList(MobileGluesConfig.KEY_GLSL_CACHE_MB, R.string.urinth_mg_cache_desc);
+        describeList(MobileGluesConfig.KEY_ANGLE_DEPTH_FIX, R.string.urinth_mg_depthfix_desc);
+        describeList(MobileGluesConfig.KEY_FSR1, R.string.urinth_mg_fsr_desc);
+        for (int i = 0; i < MobileGluesConfig.ORDER_KEYS.length; i++) {
+            describeOrder(MobileGluesConfig.ORDER_KEYS[i], i == 0);
+        }
+        requirePreference("mg_reset").setOnPreferenceClickListener(p -> {
+            new AlertDialog.Builder(requireContext())
+                    .setTitle(R.string.urinth_mg_reset_title)
+                    .setMessage(R.string.urinth_mg_reset_confirm)
+                    .setPositiveButton(android.R.string.ok, (d, w) -> resetMobileGlues())
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+            return true;
+        });
+        requirePreference("mg_cachefile").setOnPreferenceClickListener(p -> {
+            new AlertDialog.Builder(requireContext())
+                    .setTitle(R.string.urinth_mg_cachefile_title)
+                    .setMessage(R.string.urinth_mg_cachefile_confirm)
+                    .setPositiveButton(android.R.string.ok, (d, w) -> clearMobileGluesCache())
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+            return true;
+        });
+        // Shown only while a failed game holds MobileGlues back; the refresh below decides.
+        Preference retry = requirePreference("mg_retry");
+        retry.setVisible(false);
+        retry.setOnPreferenceClickListener(p -> {
+            Context context = getContext();
+            if (context == null) return true;
+            PerformanceMobileGluesGuard.clearFailure(context);
+            Toast.makeText(context, R.string.urinth_mg_retry_done, Toast.LENGTH_SHORT).show();
+            refreshMobileGluesReport();
+            refreshGraphicsState();
+            return true;
+        });
+        refreshMobileGluesReport();
+    }
+
+    /** A list row whose summary is the chosen entry followed by what the setting does. */
+    protected void describeList(String key, int descriptionRes) {
+        ListPreference list = requirePreference(key, ListPreference.class);
+        final String description = getString(descriptionRes);
+        list.setSummaryProvider((Preference.SummaryProvider<ListPreference>) p -> {
+            CharSequence entry = p.getEntry();
+            return entry == null ? description : entry + "\n" + description;
+        });
+    }
+
+    /** A typed draw-method order: its summary shows the order (or that it is automatic), and what is typed is cleaned. */
+    protected void describeOrder(String key, boolean global) {
+        EditTextPreference order = requirePreference(key, EditTextPreference.class);
+        final String empty = getString(global ? R.string.urinth_mg_order_auto : R.string.urinth_mg_order_inherit);
+        order.setSummaryProvider((Preference.SummaryProvider<EditTextPreference>) p ->
+                TextUtils.isEmpty(p.getText()) ? empty : p.getText());
+        order.setOnPreferenceChangeListener((p, value) -> {
+            String typed = String.valueOf(value);
+            MobileGluesConfig.Order cleaned = MobileGluesConfig.cleanOrder(typed, global);
+            if (!cleaned.ignored.isEmpty()) {
+                Toast.makeText(requireContext(), getString(R.string.urinth_mg_order_ignored,
+                        TextUtils.join(", ", cleaned.ignored)), Toast.LENGTH_LONG).show();
+            }
+            if (cleaned.text.equals(typed)) return true;
+            // Keep what MobileGlues will really read, not what was typed.
+            ((EditTextPreference) p).setText(cleaned.text);
+            return false;
+        });
+    }
+
+    protected void resetMobileGlues() {
+        for (java.util.Map.Entry<String, Object> entry : MobileGluesConfig.defaultValues().entrySet()) {
+            Preference preference = findPreference(entry.getKey());
+            Object value = entry.getValue();
+            if (preference instanceof ListPreference) {
+                ((ListPreference) preference).setValue((String) value);
+            } else if (preference instanceof SwitchPreferenceCompat) {
+                ((SwitchPreferenceCompat) preference).setChecked((Boolean) value);
+            } else if (preference instanceof EditTextPreference) {
+                ((EditTextPreference) preference).setText((String) value);
+            }
+        }
+        Toast.makeText(requireContext(), R.string.urinth_mg_reset_done, Toast.LENGTH_SHORT).show();
+    }
+
+    /** Deletes MobileGlues' shader cache file; the next start translates the shaders again. */
+    private void clearMobileGluesCache() {
+        Context context = getContext();
+        if (context == null) return;
+        boolean cleared = MobileGluesCache.clear(MobileGluesLaunch.folder(context));
+        Toast.makeText(context, cleared ? R.string.urinth_mg_cachefile_done : R.string.urinth_mg_cachefile_failed,
+                Toast.LENGTH_SHORT).show();
+        refreshMobileGluesReport();
+    }
+
+    /**
+     * Fills the two report rows: what MobileGlues did at the last start (read from the game log) and how big
+     * its shader cache file is. Both files are read off the main thread.
+     */
+    private void refreshMobileGluesReport() {
+        final Context context = getContext();
+        if (context == null || findPreference("mg_status") == null) return;
+        final Context appContext = context.getApplicationContext();
+        final File log = new File(Tools.DIR_GAME_HOME, "latestlog.txt");
+        PojavApplication.sExecutorService.execute(() -> {
+            MobileGluesReport report;
+            try {
+                report = MobileGluesReport.fromFile(log);
+            } catch (IOException | RuntimeException e) {
+                Log.w("Settings", "The game log could not be read for the MobileGlues report", e);
+                report = MobileGluesReport.noLog();
+            }
+            final long cacheBytes = MobileGluesCache.sizeBytes(MobileGluesLaunch.folder(appContext));
+            final boolean onHold = PerformanceMobileGluesGuard.lastSwapFailed(appContext);
+            final MobileGluesReport result = report;
+            Activity activity = getActivity();
+            if (activity == null) return;
+            activity.runOnUiThread(() -> {
+                if (!isAdded()) return;
+                Preference status = findPreference("mg_status");
+                if (status != null) status.setSummary(mobileGluesStatusText(result));
+                Preference retry = findPreference("mg_retry");
+                if (retry != null) retry.setVisible(onHold);
+                Preference cache = findPreference("mg_cachefile");
+                if (cache != null) {
+                    cache.setSummary(cacheBytes <= 0 ? getString(R.string.urinth_mg_cachefile_empty)
+                            : getString(R.string.urinth_mg_cachefile_size, MobileGluesCache.sizeText(cacheBytes)));
+                }
+            });
+        });
+    }
+
+    /** What the last start did, in a few short lines: the verdict first, then the numbers behind it. */
+    private String mobileGluesStatusText(MobileGluesReport report) {
+        int cacheMb = report.shaderCacheMb();
+        String cacheText = cacheMb == 0 ? getString(R.string.urinth_mg_status_cache_off) : cacheMb + " MB";
+        switch (report.verdict) {
+            case NO_LOG:
+                return getString(R.string.urinth_mg_status_none);
+            case NOT_USED:
+                return getString(R.string.urinth_mg_status_not_used);
+            case IGNORED_LAUNCHER_SETTINGS:
+                return getString(R.string.urinth_mg_status_ignored,
+                        cacheMb < 0 ? getString(R.string.urinth_mg_status_cache_off) : cacheText);
+            default:
+                break;
+        }
+        List<String> lines = new ArrayList<>();
+        String head = report.version == null ? getString(R.string.urinth_mg_status_used_plain)
+                : getString(R.string.urinth_mg_status_used, report.version);
+        lines.add(report.cacheDamaged ? head + " " + getString(R.string.urinth_mg_status_damaged) : head);
+        List<String> facts = new ArrayList<>();
+        if (cacheMb >= 0) facts.add(getString(R.string.urinth_mg_status_cache, cacheText));
+        if (report.glVersion() != null) facts.add(getString(R.string.urinth_mg_status_gl, report.glVersion()));
+        if (report.gpu != null) facts.add(getString(R.string.urinth_mg_status_gpu, report.gpu));
+        if (!facts.isEmpty()) lines.add(TextUtils.join(" ", facts));
+        List<String> draw = new ArrayList<>();
+        if (report.terrainDrawMethod() != null) draw.add(getString(R.string.urinth_mg_status_draw, report.terrainDrawMethod()));
+        if (report.multiDrawIndirectMissing) draw.add(getString(R.string.urinth_mg_status_draw_single));
+        if (!draw.isEmpty()) lines.add(TextUtils.join(" ", draw));
+        return TextUtils.join("\n", lines);
     }
 
     /** The official MobileGlues releases page; the plugin app for launchers like this one is the APK there. */
@@ -611,6 +789,8 @@ public class LauncherPreferenceFragment extends PreferenceFragmentCompat impleme
             // A renderer plugin app may have been installed or removed while the screen was away.
             RendererCache.releaseRendererCache();
             refreshGraphicsState();
+            // A game may have run since the screen was last shown: read what MobileGlues did.
+            refreshMobileGluesReport();
         }
     }
 
