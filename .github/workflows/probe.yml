@@ -35,7 +35,14 @@ jobs:
               com/mojang/blaze3d/systems/RenderSystem.java \
               net/minecraft/client/renderer/CoreShaders.java \
               net/minecraft/client/renderer/GameRenderer.java \
-              net/minecraft/client/Options.java ; do
+              net/minecraft/client/Options.java \
+              net/minecraft/client/renderer/FogParameters.java \
+              com/mojang/blaze3d/shaders/FogShape.java \
+              net/minecraft/client/renderer/RenderType.java \
+              net/minecraft/client/renderer/texture/DynamicTexture.java \
+              net/minecraft/client/renderer/texture/AbstractTexture.java \
+              com/mojang/blaze3d/platform/GlStateManager.java \
+              com/mojang/blaze3d/platform/TextureUtil.java ; do
               unzip -o -q "$jar" "$f" -d ../probe-out/src 2>/dev/null || true
             done
           done
@@ -49,21 +56,27 @@ jobs:
       - name: Print the sources into the log
         run: |
           O=../probe-out/src/net/minecraft/client
-          show() { echo "@@@ FILE $1 @@@"; cat "$1"; echo "@@@ END $1 @@@"; }
+          B=../probe-out/src/com/mojang/blaze3d
+          find ../probe-out/src -name '*.java' | sort
+          show() { echo "@@@ FILE $1 @@@"; cat "$1" || true; echo "@@@ END $1 @@@"; }
           grp() { echo "@@@ GREP $1 :: $2 @@@"; grep -n -B"$3" -A"$4" -E "$2" "$1" || true; echo "@@@ END GREP @@@"; }
-          show $O/renderer/SkyRenderer.java
-          show $O/renderer/FogRenderer.java
-          show ../probe-out/src/com/mojang/blaze3d/shaders/FogParameters.java
+          show $O/renderer/FogParameters.java
+          show $B/shaders/FogShape.java
           show $O/renderer/DimensionSpecialEffects.java
-          grp $O/renderer/LevelRenderer.java 'private void addSkyPass|private void addCloudsPass|void renderLevel\(' 1 45
-          grp $O/renderer/LevelRenderer.java 'getCloudsType|setupFog\(|setShaderFog|getCloudHeight|cloudRenderer\.|skyRenderer\.|computeFogColor|getRenderDistance\(' 4 8
-          grp $O/multiplayer/ClientLevel.java 'getSkyColor|getCloudColor|getSkyDarken|getStarBrightness|getSkyFlashTime' 1 26
-          grp ../probe-out/src/net/minecraft/world/level/Level.java 'getTimeOfDay|getSunAngle|float getRainLevel|float getThunderLevel|getMoonPhase' 1 10
-          grp ../probe-out/src/com/mojang/blaze3d/systems/RenderSystem.java 'ShaderFog|public static void setShader\(|setShaderColor|setShaderTexture|blendFunc|depthMask|DepthTest|enableBlend|disableBlend|disableCull|enableCull' 0 4
+          grp $O/renderer/LevelRenderer.java 'private void addSkyPass|private void addCloudsPass' 1 48
+          grp $O/renderer/LevelRenderer.java 'getCloudsType|setupFog\(|setShaderFog|getCloudHeight|cloudRenderer|skyRenderer|computeFogColor|getRenderDistance\(|isFoggy|skyFogSetup' 3 6
+          grp $O/multiplayer/ClientLevel.java 'getSkyColor|getCloudColor|getSkyDarken|getStarBrightness|getSkyFlashTime|getDayTime' 1 24
+          grp ../probe-out/src/net/minecraft/world/level/Level.java 'getTimeOfDay|getSunAngle|float getRainLevel|float getThunderLevel|getMoonPhase|getDayTime' 1 8
+          grp $B/systems/RenderSystem.java 'ShaderFog|public static void setShader\(|setShaderColor|setShaderTexture|blendFunc|depthMask|DepthTest|enableBlend|disableBlend|disableCull|enableCull' 0 4
           grp $O/renderer/CoreShaders.java 'ShaderProgram' 0 1
           grp $O/renderer/GameRenderer.java 'getDepthFar|getProjectionMatrix|getRenderDistance|getFov' 1 14
           grp $O/Options.java 'getCloudsType|CloudStatus> cloudStatus|getEffectiveRenderDistance' 1 8
           grp $O/renderer/CloudRenderer.java 'public void render|private void|public |static final' 0 3
+          grp $O/renderer/RenderType.java 'RenderType sky\(|RenderType celestial|RenderType sunriseSunset|RenderType stars|RenderType.CompositeState.builder' 0 14
+          show $O/renderer/texture/DynamicTexture.java
+          show $O/renderer/texture/AbstractTexture.java
+          grp $B/platform/GlStateManager.java '_texParameter|_glGenerateMipmap|_bindTexture|_activeTexture|_blendFuncSeparate' 0 6
+          grp $B/platform/TextureUtil.java 'static' 0 12
       - uses: actions/upload-artifact@v4
         with:
           name: mc-sources
