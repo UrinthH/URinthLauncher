@@ -37,6 +37,28 @@ public final class PageChoices {
     public static final String UPDATES_TIP = "How fast blocks you place or break change on screen. Instant shows them in the same frame "
         + "(that frame waits a few ms). Smooth is Sodium's way. Auto is instant while your FPS is good.";
 
+    public static final String SKY_NAME = "Sky Colors";
+    public static final String SKY_TIP = "The sky of the MakeUp Ultra Fast shader pack: deep blue overhead that turns pale at the horizon, "
+        + "warm sunsets and dark blue nights. The fog and the edge of the world take the colour of the horizon. It costs almost nothing.";
+
+    public static final String SUN_ANGLE_NAME = "Sun Angle";
+    public static final String SUN_ANGLE_TIP = "Tilts the path of the sun, the moon and the stars as the shader pack does (25 degrees). At noon "
+        + "the sun stands lower in the south instead of straight overhead. Day and night last as long as before. Off is the game's own path.";
+
+    public static final String FOG_NAME = "Soft Fog";
+    public static final String FOG_TIP = "The world fades into the sky over a longer stretch, as in the shader pack, instead of ending in a "
+        + "hard edge. It does not change how far the game draws, so it costs nothing. The fog comes closer in rain and at sunset.";
+
+    public static final String REAL_CLOUDS_NAME = "Realistic Clouds";
+    public static final String REAL_CLOUDS_TIP = "Soft 3D clouds like the shader pack's: flat undersides, billowing tops, a bright rim near "
+        + "the sun, grey in rain. They replace the blocky clouds and follow the Clouds video setting (Off hides them). They are a few flat "
+        + "pictures, which costs far less than the pack's, but some GPU time.";
+
+    public static final String CLOUD_DEPTH_NAME = "Cloud Depth";
+    public static final String CLOUD_DEPTH_TIP = "How many slices the realistic clouds are cut into. Flat is one picture and costs the least. "
+        + "Standard (4 slices) gives them depth. Full 3D (6 slices) is the smoothest and costs the most. The clouds are made again for a "
+        + "moment when you change it.";
+
     public static final String GUARD_NAME = "Perf Guard";
     public static final String GUARD_TIP = "Keeps the sun effects from pulling your FPS below the number you pick: when the frame rate "
         + "gets lower, they become cheaper or pause. Off lets them cost any amount.";
@@ -157,6 +179,54 @@ public final class PageChoices {
 
         public static Updates of(int mode) {
             return values()[clamp(mode, values().length)];
+        }
+    }
+
+    /** Sun Angle: the angles in {@link SunPath#ANGLES}, in the same order (the name of each constant says which). */
+    public enum Angle implements Labeled {
+        OFF, DEG_15, DEG_25, DEG_35, DEG_45;
+
+        @Override
+        public String label() {
+            return SunPath.label(degrees());
+        }
+
+        /** The tilt this choice stands for, in degrees (0 = Off). */
+        public int degrees() {
+            return SunPath.ANGLES[ordinal()];
+        }
+
+        /** The choice closest to a number of degrees (a setting file may hold any number). */
+        public static Angle nearest(int degrees) {
+            int wanted = SunPath.nearest(degrees);
+            for (Angle a : values()) {
+                if (a.degrees() == wanted) return a;
+            }
+            return OFF;
+        }
+    }
+
+    /** Cloud Depth: the numbers of slices in {@link SkySettings#CLOUD_DEPTHS}, in the same order. */
+    public enum Depth implements Labeled {
+        FLAT, STANDARD, FULL;
+
+        @Override
+        public String label() {
+            return SkySettings.CLOUD_DEPTH_NAMES[ordinal()];
+        }
+
+        /** The number of slices this choice stands for. */
+        public int slices() {
+            return SkySettings.CLOUD_DEPTHS[ordinal()];
+        }
+
+        /** The choice closest to a number of slices. */
+        public static Depth nearest(int slices) {
+            int wanted = SkySettings.nearestDepth(slices);
+            for (Depth d : values()) {
+                if (d.slices() == wanted) return d;
+            }
+            return STANDARD;
         }
     }
 

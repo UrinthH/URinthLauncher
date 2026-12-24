@@ -288,6 +288,63 @@ public final class SunFlareMod implements ClientModInitializer {
                 }));
             }
             root.then(styleNode);
+            // the sky look after MakeUp Ultra Fast: every part has its own switch
+            for (String switchName : new String[] {"sky", "softfog", "realclouds"}) {
+                var node = ClientCommandManager.literal(switchName).executes(ctx -> {
+                    setSkySwitch(switchName, !skySwitch(switchName));
+                    ctx.getSource().sendFeedback(skyStatus(switchName));
+                    return 1;
+                });
+                for (String state : new String[] {"on", "off"}) {
+                    node.then(ClientCommandManager.literal(state).executes(ctx -> {
+                        setSkySwitch(switchName, state.equals("on"));
+                        ctx.getSource().sendFeedback(skyStatus(switchName));
+                        return 1;
+                    }));
+                }
+                root.then(node);
+            }
+            var angleNode = ClientCommandManager.literal("sunangle").executes(ctx -> {
+                int[] angles = SunPath.ANGLES;
+                int next = angles[0];
+                for (int i = 0; i < angles.length; i++) {
+                    if (angles[i] == config.sunAngle()) next = angles[(i + 1) % angles.length];
+                }
+                config.setSunAngle(next);
+                skyChanged();
+                ctx.getSource().sendFeedback(skyStatus("sunangle"));
+                return 1;
+            });
+            angleNode.then(ClientCommandManager.argument("degrees", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0, SunPath.MAX))
+                .executes(ctx -> {
+                    config.setSunAngle(com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "degrees"));
+                    skyChanged();
+                    ctx.getSource().sendFeedback(skyStatus("sunangle"));
+                    return 1;
+                }));
+            root.then(angleNode);
+            var depthNode = ClientCommandManager.literal("clouddepth").executes(ctx -> {
+                int[] depths = SkySettings.CLOUD_DEPTHS;
+                int next = depths[0];
+                for (int i = 0; i < depths.length; i++) {
+                    if (depths[i] == config.cloudDepth()) next = depths[(i + 1) % depths.length];
+                }
+                config.setCloudDepth(next);
+                skyChanged();
+                ctx.getSource().sendFeedback(skyStatus("clouddepth"));
+                return 1;
+            });
+            for (int i = 0; i < SkySettings.CLOUD_DEPTHS.length; i++) {
+                final int slices = SkySettings.CLOUD_DEPTHS[i];
+                String name = SkySettings.CLOUD_DEPTH_NAMES[i].toLowerCase(Locale.ROOT).replace(' ', '-');
+                depthNode.then(ClientCommandManager.literal(name).executes(ctx -> {
+                    config.setCloudDepth(slices);
+                    skyChanged();
+                    ctx.getSource().sendFeedback(skyStatus("clouddepth"));
+                    return 1;
+                }));
+            }
+            root.then(depthNode);
             dispatcher.register(root);
         });
     }
@@ -325,6 +382,39 @@ public final class SunFlareMod implements ClientModInitializer {
         } catch (Throwable t) {
             LOG.warn("[SunFlare] could not rebuild the chunks after changing the leaves", t);
         }
+    }
+
+    /** Hands the sky settings to the sky code and writes them to the settings file. */
+    private void skyChanged() {
+        config.applyRenderSettings();
+        config.save();
+    }
+
+    private boolean skySwitch(String name) {
+        return switch (name) {
+            case "sky" -> config.skyColors();
+            case "softfog" -> config.softFog();
+            default -> config.realClouds();
+        };
+    }
+
+    private void setSkySwitch(String name, boolean on) {
+        switch (name) {
+            case "sky" -> config.setSkyColors(on);
+            case "softfog" -> config.setSoftFog(on);
+            default -> config.setRealClouds(on);
+        }
+        skyChanged();
+    }
+
+    private Component skyStatus(String name) {
+        return Component.literal(switch (name) {
+            case "sky" -> PageChoices.SKY_NAME + ": " + (config.skyColors() ? "on" : "off");
+            case "softfog" -> PageChoices.FOG_NAME + ": " + (config.softFog() ? "on" : "off");
+            case "sunangle" -> PageChoices.SUN_ANGLE_NAME + ": " + SunPath.label(config.sunAngle());
+            case "clouddepth" -> PageChoices.CLOUD_DEPTH_NAME + ": " + SkySettings.depthName(config.cloudDepth());
+            default -> PageChoices.REAL_CLOUDS_NAME + ": " + (config.realClouds() ? "on (the Clouds video setting Off hides them)" : "off");
+        });
     }
 
     private Component beamStatus() {

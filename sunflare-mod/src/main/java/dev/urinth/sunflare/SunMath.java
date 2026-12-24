@@ -16,12 +16,12 @@ public final class SunMath {
         return (d * 2.0 + e) / 3.0;
     }
 
-    /** Unit vector from the player to the sun in world space (x east, y up, z south). */
+    /**
+     * Unit vector from the player to the sun in world space (x east, y up, z south). It follows the tilt of the sun path
+     * the sky was drawn with ({@link SunPath#applied}), which is 0 (the game's own east-west path) unless the Sun Angle setting is on.
+     */
     public static void sunDirection(long dayTime, double[] out) {
-        double theta = skyAngle(dayTime) * 2.0 * Math.PI;
-        out[0] = -Math.sin(theta);
-        out[1] = Math.cos(theta);
-        out[2] = 0.0;
+        SunPath.direction(dayTime, SunPath.applied(), out);
     }
 
     /**

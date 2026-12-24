@@ -105,6 +105,60 @@ public final class UrinthPage {
             }, c -> PageChoices.Updates.of(c.blockUpdates()))
             .build();
 
+        OptionImpl<FlareConfig, Boolean> sky = OptionImpl.createBuilder(boolean.class, storage)
+            .setName(Component.literal(PageChoices.SKY_NAME))
+            .setTooltip(Component.literal(PageChoices.SKY_TIP))
+            .setControl(TickBoxControl::new)
+            .setBinding((c, v) -> {
+                c.setSkyColors(v);
+                c.applyRenderSettings();
+            }, FlareConfig::skyColors)
+            .setImpact(OptionImpact.LOW)
+            .build();
+
+        OptionImpl<FlareConfig, PageChoices.Angle> angle = OptionImpl.createBuilder(PageChoices.Angle.class, storage)
+            .setName(Component.literal(PageChoices.SUN_ANGLE_NAME))
+            .setTooltip(Component.literal(PageChoices.SUN_ANGLE_TIP))
+            .setControl(option -> new CyclingControl<>(option, PageChoices.Angle.class, names(PageChoices.Angle.values())))
+            .setBinding((c, v) -> {
+                c.setSunAngle(v.degrees());
+                c.applyRenderSettings();
+            }, c -> PageChoices.Angle.nearest(c.sunAngle()))
+            .build();
+
+        OptionImpl<FlareConfig, Boolean> fog = OptionImpl.createBuilder(boolean.class, storage)
+            .setName(Component.literal(PageChoices.FOG_NAME))
+            .setTooltip(Component.literal(PageChoices.FOG_TIP))
+            .setControl(TickBoxControl::new)
+            .setBinding((c, v) -> {
+                c.setSoftFog(v);
+                c.applyRenderSettings();
+            }, FlareConfig::softFog)
+            .setImpact(OptionImpact.LOW)
+            .build();
+
+        OptionImpl<FlareConfig, Boolean> realClouds = OptionImpl.createBuilder(boolean.class, storage)
+            .setName(Component.literal(PageChoices.REAL_CLOUDS_NAME))
+            .setTooltip(Component.literal(PageChoices.REAL_CLOUDS_TIP))
+            .setControl(TickBoxControl::new)
+            .setBinding((c, v) -> {
+                c.setRealClouds(v);
+                c.applyRenderSettings();
+            }, FlareConfig::realClouds)
+            .setImpact(OptionImpact.VARIES)
+            .build();
+
+        OptionImpl<FlareConfig, PageChoices.Depth> depth = OptionImpl.createBuilder(PageChoices.Depth.class, storage)
+            .setName(Component.literal(PageChoices.CLOUD_DEPTH_NAME))
+            .setTooltip(Component.literal(PageChoices.CLOUD_DEPTH_TIP))
+            .setControl(option -> new CyclingControl<>(option, PageChoices.Depth.class, names(PageChoices.Depth.values())))
+            .setBinding((c, v) -> {
+                c.setCloudDepth(v.slices());
+                c.applyRenderSettings();
+            }, c -> PageChoices.Depth.nearest(c.cloudDepth()))
+            .setImpact(OptionImpact.VARIES)
+            .build();
+
         OptionImpl<FlareConfig, PageChoices.Guard> guard = OptionImpl.createBuilder(PageChoices.Guard.class, storage)
             .setName(Component.literal(PageChoices.GUARD_NAME))
             .setTooltip(Component.literal(PageChoices.GUARD_TIP))
@@ -121,6 +175,7 @@ public final class UrinthPage {
 
         List<OptionGroup> groups = List.of(
             OptionGroup.createBuilder().add(flare).add(beams).add(style).build(),
+            OptionGroup.createBuilder().add(sky).add(angle).add(fog).add(realClouds).add(depth).build(),
             OptionGroup.createBuilder().add(clouds).add(leaves).build(),
             OptionGroup.createBuilder().add(helpers).add(updates).build(),
             OptionGroup.createBuilder().add(guard).add(log).build());

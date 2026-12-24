@@ -73,6 +73,14 @@ public final class FlareConfig {
     private int chunkHelpers = ChunkThreads.AUTO;
     /** How fast blocks the player changes show up: {@link BlockUpdates#SMOOTH}, {@link BlockUpdates#AUTO} or {@link BlockUpdates#INSTANT}. */
     private int blockUpdates = BlockUpdates.AUTO;
+    /** The MakeUp Ultra Fast sky look, each part with its own switch (see {@link SkyLook}). All on by default. */
+    private boolean skyColors = true;
+    /** Tilt of the sun's path in degrees: one of {@link SunPath#ANGLES}, 0 = the game's own straight path. */
+    private int sunAngle = SunPath.DEFAULT;
+    private boolean softFog = true;
+    private boolean realClouds = true;
+    /** Slices the realistic clouds are cut into, one of {@link SkySettings#CLOUD_DEPTHS}. */
+    private int cloudDepth = SkySettings.CLOUD_DEPTH_DEFAULT;
 
     public FlareConfig(Path file) {
         this.file = file;
@@ -107,11 +115,59 @@ public final class FlareConfig {
         return blockUpdates;
     }
 
-    /** Hands the cloud, chunk helper and block update settings to the code that uses them (they live in plain static fields there). */
+    public boolean skyColors() {
+        return skyColors;
+    }
+
+    public boolean setSkyColors(boolean on) {
+        skyColors = on;
+        return skyColors;
+    }
+
+    public int sunAngle() {
+        return sunAngle;
+    }
+
+    /** Any number is accepted and becomes the closest of the allowed angles. Returns the angle now in use. */
+    public int setSunAngle(int degrees) {
+        sunAngle = SunPath.nearest(degrees);
+        return sunAngle;
+    }
+
+    public boolean softFog() {
+        return softFog;
+    }
+
+    public boolean setSoftFog(boolean on) {
+        softFog = on;
+        return softFog;
+    }
+
+    public boolean realClouds() {
+        return realClouds;
+    }
+
+    public boolean setRealClouds(boolean on) {
+        realClouds = on;
+        return realClouds;
+    }
+
+    public int cloudDepth() {
+        return cloudDepth;
+    }
+
+    /** Any number is accepted and becomes the closest of the allowed numbers of slices. Returns the one now in use. */
+    public int setCloudDepth(int slices) {
+        cloudDepth = SkySettings.nearestDepth(slices);
+        return cloudDepth;
+    }
+
+    /** Hands the cloud, chunk helper, block update and sky settings to the code that uses them (they live in plain static fields there). */
     public void applyRenderSettings() {
         CloudFar.setEnabled(cloudFix);
         ChunkThreads.setSetting(chunkHelpers);
         BlockUpdates.setMode(blockUpdates);
+        SkySettings.apply(skyColors, sunAngle, softFog, realClouds, cloudDepth);
     }
 
     public int mode() {
@@ -271,6 +327,12 @@ public final class FlareConfig {
         cloudFix = !"off".equalsIgnoreCase(p.getProperty("cloudFix", "on").trim());
         chunkHelpers = ChunkThreads.fromName(p.getProperty("chunkHelpers"));
         blockUpdates = BlockUpdates.fromName(p.getProperty("blockUpdates"), BlockUpdates.AUTO);
+        // the sky look is read before the old-version check below, so a file from an older build keeps (or gets the defaults of) these
+        skyColors = !"off".equalsIgnoreCase(p.getProperty("skyColors", "on").trim());
+        sunAngle = SunPath.nearest(parseInt(p.getProperty("sunAngle"), SunPath.DEFAULT));
+        softFog = !"off".equalsIgnoreCase(p.getProperty("softFog", "on").trim());
+        realClouds = !"off".equalsIgnoreCase(p.getProperty("realClouds", "on").trim());
+        cloudDepth = SkySettings.depthFromName(p.getProperty("cloudDepth"));
         if (parseInt(p.getProperty("version"), 1) < FILE_VERSION) {
             // saved by an older build: the beams are different now (Extreme level, frame guard at 80), so start from the new defaults
             beams = BEAMS_DEFAULT;
@@ -294,11 +356,16 @@ public final class FlareConfig {
         p.setProperty("cloudFix", cloudFix ? "on" : "off");
         p.setProperty("chunkHelpers", ChunkThreads.toName(chunkHelpers));
         p.setProperty("blockUpdates", BlockUpdates.toName(blockUpdates));
+        p.setProperty("skyColors", skyColors ? "on" : "off");
+        p.setProperty("sunAngle", Integer.toString(sunAngle));
+        p.setProperty("softFog", softFog ? "on" : "off");
+        p.setProperty("realClouds", realClouds ? "on" : "off");
+        p.setProperty("cloudDepth", SkySettings.depthToName(cloudDepth));
         try {
             Path parent = file.getParent();
             if (parent != null) Files.createDirectories(parent);
             try (OutputStream out = Files.newOutputStream(file)) {
-                p.store(out, "URinth sun lens flare. mode: 0 = off, 1 = subtle, 2 = full, 3 = strong. beams (light shafts): 0 = off, 1 = low, 2 = medium, 3 = high, 4 = extreme. style: real or pack. targetFps: frame rate the effects try to keep (0 = no limit). leaves: cheaper Fancy leaves, 0 = off, 1 = light, 2 = balanced, 3 = safe. perfLog: on/off, writes logs/urinth-perf.log when the game hitches. cloudFix: on/off, clouds stay visible at a short render distance. chunkHelpers: auto or 2, 3, 4, 6 helper threads that build chunks. blockUpdates: smooth, auto or instant, how fast blocks you place or break change on screen");
+                p.store(out, "URinth sun lens flare. mode: 0 = off, 1 = subtle, 2 = full, 3 = strong. beams (light shafts): 0 = off, 1 = low, 2 = medium, 3 = high, 4 = extreme. style: real or pack. targetFps: frame rate the effects try to keep (0 = no limit). leaves: cheaper Fancy leaves, 0 = off, 1 = light, 2 = balanced, 3 = safe. perfLog: on/off, writes logs/urinth-perf.log when the game hitches. cloudFix: on/off, clouds stay visible at a short render distance. chunkHelpers: auto or 2, 3, 4, 6 helper threads that build chunks. blockUpdates: smooth, auto or instant, how fast blocks you place or break change on screen. skyColors, softFog, realClouds: on/off, the sky look after MakeUp Ultra Fast (sky colours, longer fog, realistic clouds). sunAngle: tilt of the sun's path in degrees, 0, 15, 25, 35 or 45. cloudDepth: flat, standard or full-3d, how many slices the realistic clouds are cut into");
             }
         } catch (IOException ignored) {
             // the toggle still works for this session
