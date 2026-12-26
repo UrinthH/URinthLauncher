@@ -148,14 +148,14 @@ public final class UrinthPage {
             .setImpact(OptionImpact.VARIES)
             .build();
 
-        OptionImpl<FlareConfig, PageChoices.Depth> depth = OptionImpl.createBuilder(PageChoices.Depth.class, storage)
-            .setName(Component.literal(PageChoices.CLOUD_DEPTH_NAME))
-            .setTooltip(Component.literal(PageChoices.CLOUD_DEPTH_TIP))
-            .setControl(option -> new CyclingControl<>(option, PageChoices.Depth.class, names(PageChoices.Depth.values())))
+        OptionImpl<FlareConfig, PageChoices.Quality> quality = OptionImpl.createBuilder(PageChoices.Quality.class, storage)
+            .setName(Component.literal(PageChoices.CLOUD_QUALITY_NAME))
+            .setTooltip(Component.literal(PageChoices.CLOUD_QUALITY_TIP))
+            .setControl(option -> new CyclingControl<>(option, PageChoices.Quality.class, names(PageChoices.Quality.values())))
             .setBinding((c, v) -> {
-                c.setCloudDepth(v.slices());
+                c.setCloudQuality(v.level());
                 c.applyRenderSettings();
-            }, c -> PageChoices.Depth.nearest(c.cloudDepth()))
+            }, c -> PageChoices.Quality.nearest(c.cloudQuality()))
             .setImpact(OptionImpact.VARIES)
             .build();
 
@@ -175,7 +175,7 @@ public final class UrinthPage {
 
         List<OptionGroup> groups = List.of(
             OptionGroup.createBuilder().add(flare).add(beams).add(style).build(),
-            OptionGroup.createBuilder().add(sky).add(angle).add(fog).add(realClouds).add(depth).build(),
+            OptionGroup.createBuilder().add(sky).add(angle).add(fog).add(realClouds).add(quality).build(),
             OptionGroup.createBuilder().add(clouds).add(leaves).build(),
             OptionGroup.createBuilder().add(helpers).add(updates).build(),
             OptionGroup.createBuilder().add(guard).add(log).build());

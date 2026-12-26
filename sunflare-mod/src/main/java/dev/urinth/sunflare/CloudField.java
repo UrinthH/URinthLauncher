@@ -1,31 +1,27 @@
 package dev.urinth.sunflare;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.Random;
 
 /**
- * The pictures of the "Realistic Clouds": a cloud slab with a flat underside and billowing tops, cut into a few horizontal slices, each
- * slice one seamless (tiling) picture. Stacked in the sky at their real heights the slices give the clouds depth: you see their
- * flat bottoms from below, their rounded tops from the side, and they slide past each other when you move (parallax). Plain Java, no
- * Minecraft classes, so it can be unit tested; the renderer only uploads the bytes.
+ * The cloud noise of the "Realistic Clouds": a seamless (tiling) picture of {@value #SIZE} x {@value #SIZE} values between 0 and 1 that
+ * {@link CloudDome} cuts at a level to get the clouds. Plain Java, no Minecraft classes, so it can be unit tested.
  *
- * <p>The look and the numbers follow the volumetric clouds of the MakeUp Ultra Fast shader pack (javiergcim,
- * https://modrinth.com/shader/makeup-ultra-fast-shaders, https://github.com/javiergcim/MakeUpUltraFast): a cloud noise whose values are
- * cut at a level (the "umbral": 0.55 on a fair day, 0.25 in rain); where the noise is above the cut the cloud is as thick as it is
- * above it, growing a short way down from a centre height and a long way up (flat bottom, tall top); the colour goes from lit to a blue
- * grey with the square root of how much cloud lies above the point you look at. The pack walks a ray through that slab for every pixel
- * of every frame, which is why it needs a strong GPU. This does the same walk once, on a background thread, by cutting the slab into
- * slices, and the GPU only draws a few pictures. It is a new implementation in Java, not a copy of the pack's shader code or of its
- * noise picture; the noise is made here and tuned to have the same spread of values and the same mix of big and small shapes.
+ * <p>The clouds follow the volumetric clouds of the MakeUp Ultra Fast shader pack (javiergcim,
+ * https://modrinth.com/shader/makeup-ultra-fast-shaders, https://github.com/javiergcim/MakeUpUltraFast), and so does their shape: the
+ * noise is the pack's own cloud noise picture ({@code clouds_natural_512_R_8bit.png}, 512 x 512 values, repeating every 3600 blocks),
+ * stored here without any change as raw bytes in {@code cloudnoise.bin}. The pack is licensed under the GNU Lesser General Public License
+ * v3.0; see {@code CREDITS.md} and {@code cloudnoise-NOTICE.txt}. Should that file ever be missing, {@link #field} makes a noise of the
+ * same spread and the same mix of big and small shapes, so the clouds still work.
  */
 public final class CloudField {
     private CloudField() {}
 
-    /** Width and height of a picture, and of the noise, in texels; a power of two so every mip level is a whole number of texels. */
+    /** Width and height of the noise, in texels; a power of two so every mip level is a whole number of texels. */
     public static final int SIZE = 512;
-    /** How many blocks of sky one picture covers before it repeats (the pack's noise repeats every 3600 blocks). */
+    /** How many blocks of sky the noise covers before it repeats (the pack's noise repeats every 3600 blocks). */
     public static final double TILE_BLOCKS = 3600.0;
-    /** Mip levels below the full size (the picture is shrunk by half this many times so it does not shimmer near the horizon). */
-    public static final int MIP_LEVELS = 5;
 
     /** The pack's cut levels: the noise above this is cloud. Fair weather, and rain (clouds nearly everywhere). */
     public static final double CLEAR_UMBRAL = 0.55;
@@ -34,6 +30,11 @@ public final class CloudField {
     static final double MEAN = 0.501;
     static final double SPREAD = 0.142;
 
+    /** Where the pack's noise picture lives in the mod, as raw bytes (row after row, 0..255). */
+    static final String NOISE_RESOURCE = "/assets/urinth_sunflare/cloudnoise.bin";
+    /** The seed of the made-up noise that stands in when the picture is missing. */
+    static final long FALLBACK_SEED = 20261222L;
+
     /** Cells of noise across one picture, per layer of detail: big shapes first, then finer and finer feathers. */
     private static final int[] PERIODS = {2, 4, 8, 16, 32, 64, 128};
     /** How much weaker every finer layer is; 0.63 gives the same mix of big and small shapes as the pack's noise. */
@@ -41,21 +42,32 @@ public final class CloudField {
     /** How far (as a share of the picture) the noise is pushed around by a slow second noise, which makes the shapes billow. */
     private static final double WARP = 0.06;
 
-    /** How much cloud, as a part of the slab's height, makes a slice fully opaque: the pack's 40 blocks of 271. Less cloud is see-through. */
-    static final double OPAQUE = 0.15;
-    /** A slice holds a fully visible share of cloud only when this much of the slab's height (0.02 = 5 blocks) of the cloud is in it. */
-    static final double SLIVER = 0.02;
-    /** How strongly the thickness darkens the cloud, and how strongly a bump in the noise (a puff standing out) brightens it. */
-    static final double SHADE_AMOUNT = 1.0;
-    static final double BILLOW = 3.0;
-    /** How big a puff is, in noise texels (the neighbourhood a spot is compared with). */
-    private static final int BILLOW_RADIUS = 3;
+    /**
+     * The noise the clouds are made from: the pack's picture when the mod has it, else {@link #field made-up noise}. Reads a file of
+     * 256 KB, so call it from a background thread.
+     */
+    public static float[] load() {
+        float[] pack = packNoise();
+        return pack != null ? pack : field(SIZE, FALLBACK_SEED);
+    }
 
-    // colours baked into the pictures, as a share of the light of the moment: the lit side is white, the shaded side a blue grey (the
-    // pack's lit and dark cloud colours at noon are about 218,221,225 and 97,121,147, a ratio of 0.45, 0.55, 0.65)
-    private static final int[] LIT = {255, 255, 255};
-    private static final int[] DARK = {113, 140, 167};
-    private static final int[] DARK_RAIN = {118, 128, 144};
+    /** The pack's noise picture as values between 0 and 1, or {@code null} when the mod does not have it (or it cannot be read). */
+    public static float[] packNoise() {
+        try (InputStream in = CloudField.class.getResourceAsStream(NOISE_RESOURCE)) {
+            if (in == null) return null;
+            return decode(in.readNBytes(SIZE * SIZE + 1));
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Turns the raw bytes of the noise picture into values between 0 and 1; {@code null} when there are not exactly {@code SIZE * SIZE} of them. */
+    static float[] decode(byte[] raw) {
+        if (raw == null || raw.length != SIZE * SIZE) return null;
+        float[] out = new float[raw.length];
+        for (int i = 0; i < raw.length; i++) out[i] = (raw[i] & 0xFF) * (1.0f / 255.0f);
+        return out;
+    }
 
     /**
      * A seamless noise field of {@code size} x {@code size} values (row after row) with the mean and the spread of the pack's noise,
@@ -158,138 +170,5 @@ public final class CloudField {
     private static double fade(double t) {
         return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
     }
-
-    // ---- the slab ---------------------------------------------------------------------------------------------------------------
-
-    /** How thick the cloud is where the noise is {@code noise}, 0..1, for a cut level {@code umbral} (the pack's formula). */
-    public static double thickness(double noise, double umbral) {
-        return clamp((noise - umbral) / (1.0 - umbral), 0.0, 1.0);
-    }
-
-    /** Height, in slab units (0 = the bottom of the slab, 1 = its top), of the underside of a cloud of thickness {@code v}. */
-    public static double bottomOf(double v) {
-        return SkyLayout.CENTER_FRACTION * (1.0 - v);
-    }
-
-    /** Height, in slab units, of the top of a cloud of thickness {@code v}. */
-    public static double topOf(double v) {
-        return SkyLayout.CENTER_FRACTION + (1.0 - SkyLayout.CENTER_FRACTION) * v;
-    }
-
-    /**
-     * Cuts the slab into pictures, one for every height in {@code heights} (slab units, lowest first): RGBA bytes, {@link #SIZE} x
-     * {@link #SIZE}, row after row. In a picture the alpha is how much of the cloud body is at that height there (soft at the edge, so a
-     * thin cloud is see-through) and the colour is the shade at that height: white at the top of a cloud, a blue grey the more cloud
-         * lies above the spot, as the pack colours it. A slice stands for the part of the slab between the middles to the next slices.
-     * The colour of the see-through texels is the colour the cloud would have, not black, so shrinking the picture (mip levels) does
-     * not dim the edges.
-     *
-     * @param umbral the cut level, {@link #CLEAR_UMBRAL} or {@link #RAIN_UMBRAL}
-     * @param rainy  greyer, darker shade for a rainy sky
-     */
-    public static byte[][] slices(float[] field, int size, double umbral, boolean rainy, double[] heights) {
-        int count = heights.length;
-        float[] around = blur(field, size, BILLOW_RADIUS);
-        int[] dark = rainy ? DARK_RAIN : DARK;
-        // every slice stands for the part of the slab between the middles to its neighbours
-        double[] from = new double[count];
-        double[] to = new double[count];
-        for (int k = 0; k < count; k++) {
-            from[k] = k == 0 ? 0.0 : 0.5 * (heights[k - 1] + heights[k]);
-            to[k] = k == count - 1 ? 1.0 : 0.5 * (heights[k] + heights[k + 1]);
-        }
-        byte[][] out = new byte[count][size * size * 4];
-        for (int i = 0; i < size * size; i++) {
-            double f = field[i];
-            double v = thickness(f, umbral);
-            double rise = f - around[i];
-            double bottom = bottomOf(v);
-            double top = topOf(v);
-            // from the top slice down, so that every slice knows how much cloud lies in it and above it
-            double up = 0.0;
-            for (int k = count - 1; k >= 0; k--) {
-                double lo = Math.max(from[k], bottom);
-                double hi = Math.min(to[k], top);
-                double inSlice = v > 0.0 ? Math.max(0.0, hi - lo) : 0.0;
-                up += inSlice;
-                // A ray from below meets the lowest slice that holds cloud first: that slice shows its colour, as opaque as all the cloud
-                // from there upwards makes it (the pack's opacity: 40 blocks of cloud are opaque, less is see-through). Slices above are
-                // seen over the edges of the lower ones. A sliver of cloud in a slice fades in, so no slice has a hard edge.
-                double alpha = clamp(up / OPAQUE, 0.0, 1.0) * smoothstep(0.0, SLIVER, inSlice);
-                // the shade is that of the middle of the cloud in the slice: the more cloud lies above it, the darker
-                double s = inSlice > 0.0 ? 0.5 * (lo + hi) : clamp(heights[k], bottom, Math.max(bottom, top));
-                double above = clamp(top - s, 0.0001, 1.0);
-                double m = clamp(Math.sqrt(above) * SHADE_AMOUNT - BILLOW * rise, 0.0, 1.0);
-                if (rainy) m = 0.35 + 0.65 * m;
-                byte[] o = out[k];
-                int j = i * 4;
-                o[j] = (byte) Math.round(LIT[0] + (dark[0] - LIT[0]) * m);
-                o[j + 1] = (byte) Math.round(LIT[1] + (dark[1] - LIT[1]) * m);
-                o[j + 2] = (byte) Math.round(LIT[2] + (dark[2] - LIT[2]) * m);
-                o[j + 3] = (byte) Math.round(alpha * 255.0);
-            }
-        }
-        return out;
-    }
-
-    /** Average of the values within {@code radius} (a box), wrapping around the edges, which keeps the picture seamless. */
-    static float[] blur(float[] v, int n, int radius) {
-        float[] tmp = new float[v.length];
-        float[] out = new float[v.length];
-        float inv = 1.0f / (2 * radius + 1);
-        for (int y = 0; y < n; y++) {
-            for (int x = 0; x < n; x++) {
-                float sum = 0f;
-                for (int k = -radius; k <= radius; k++) sum += v[y * n + Math.floorMod(x + k, n)];
-                tmp[y * n + x] = sum * inv;
-            }
-        }
-        for (int y = 0; y < n; y++) {
-            for (int x = 0; x < n; x++) {
-                float sum = 0f;
-                for (int k = -radius; k <= radius; k++) sum += tmp[Math.floorMod(y + k, n) * n + x];
-                out[y * n + x] = sum * inv;
-            }
-        }
-        return out;
-    }
-
-    /** The next smaller mip level: every 2 x 2 texels averaged into one (RGBA bytes, {@code size} is the width of the input). */
-    public static byte[] halve(byte[] rgba, int size) {
-        int half = size / 2;
-        byte[] out = new byte[half * half * 4];
-        for (int y = 0; y < half; y++) {
-            for (int x = 0; x < half; x++) {
-                int a = ((2 * y) * size + 2 * x) * 4;
-                int b = a + 4;
-                int c = a + size * 4;
-                int d = c + 4;
-                int o = (y * half + x) * 4;
-                for (int k = 0; k < 4; k++) {
-                    int sum = (rgba[a + k] & 0xFF) + (rgba[b + k] & 0xFF) + (rgba[c + k] & 0xFF) + (rgba[d + k] & 0xFF);
-                    out[o + k] = (byte) ((sum + 2) >> 2);
-                }
-            }
-        }
-        return out;
-    }
-
-    /** The share of texels of a baked picture that are mostly cloud (alpha above half). */
-    public static double coverageOf(byte[] rgba) {
-        int n = rgba.length / 4;
-        int cloud = 0;
-        for (int i = 0; i < n; i++) {
-            if ((rgba[i * 4 + 3] & 0xFF) > 127) cloud++;
-        }
-        return n == 0 ? 0.0 : (double) cloud / n;
-    }
-
-    private static double smoothstep(double e0, double e1, double x) {
-        double t = clamp((x - e0) / (e1 - e0), 0.0, 1.0);
-        return t * t * (3.0 - 2.0 * t);
-    }
-
-    private static double clamp(double x, double lo, double hi) {
-        return x < lo ? lo : (x > hi ? hi : x);
-    }
 }
+

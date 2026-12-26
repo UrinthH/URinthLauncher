@@ -79,8 +79,8 @@ public final class FlareConfig {
     private int sunAngle = SunPath.DEFAULT;
     private boolean softFog = true;
     private boolean realClouds = true;
-    /** Slices the realistic clouds are cut into, one of {@link SkySettings#CLOUD_DEPTHS}. */
-    private int cloudDepth = SkySettings.CLOUD_DEPTH_DEFAULT;
+    /** How finely the realistic clouds are worked out, one of {@link SkySettings#CLOUD_QUALITIES}. */
+    private int cloudQuality = SkySettings.CLOUD_QUALITY_DEFAULT;
 
     public FlareConfig(Path file) {
         this.file = file;
@@ -152,14 +152,14 @@ public final class FlareConfig {
         return realClouds;
     }
 
-    public int cloudDepth() {
-        return cloudDepth;
+    public int cloudQuality() {
+        return cloudQuality;
     }
 
-    /** Any number is accepted and becomes the closest of the allowed numbers of slices. Returns the one now in use. */
-    public int setCloudDepth(int slices) {
-        cloudDepth = SkySettings.nearestDepth(slices);
-        return cloudDepth;
+    /** Any number is accepted and becomes the closest of the allowed qualities. Returns the one now in use. */
+    public int setCloudQuality(int quality) {
+        cloudQuality = SkySettings.nearestQuality(quality);
+        return cloudQuality;
     }
 
     /** Hands the cloud, chunk helper, block update and sky settings to the code that uses them (they live in plain static fields there). */
@@ -167,7 +167,7 @@ public final class FlareConfig {
         CloudFar.setEnabled(cloudFix);
         ChunkThreads.setSetting(chunkHelpers);
         BlockUpdates.setMode(blockUpdates);
-        SkySettings.apply(skyColors, sunAngle, softFog, realClouds, cloudDepth);
+        SkySettings.apply(skyColors, sunAngle, softFog, realClouds, cloudQuality);
     }
 
     public int mode() {
@@ -332,7 +332,9 @@ public final class FlareConfig {
         sunAngle = SunPath.nearest(parseInt(p.getProperty("sunAngle"), SunPath.DEFAULT));
         softFog = !"off".equalsIgnoreCase(p.getProperty("softFog", "on").trim());
         realClouds = !"off".equalsIgnoreCase(p.getProperty("realClouds", "on").trim());
-        cloudDepth = SkySettings.depthFromName(p.getProperty("cloudDepth"));
+        // "cloudDepth" is the name of the setting before the clouds were worked out as one picture; its words still mean something
+        String quality = p.getProperty("cloudQuality");
+        cloudQuality = SkySettings.qualityFromName(quality != null ? quality : p.getProperty("cloudDepth"));
         if (parseInt(p.getProperty("version"), 1) < FILE_VERSION) {
             // saved by an older build: the beams are different now (Extreme level, frame guard at 80), so start from the new defaults
             beams = BEAMS_DEFAULT;
@@ -360,12 +362,12 @@ public final class FlareConfig {
         p.setProperty("sunAngle", Integer.toString(sunAngle));
         p.setProperty("softFog", softFog ? "on" : "off");
         p.setProperty("realClouds", realClouds ? "on" : "off");
-        p.setProperty("cloudDepth", SkySettings.depthToName(cloudDepth));
+        p.setProperty("cloudQuality", SkySettings.qualityToName(cloudQuality));
         try {
             Path parent = file.getParent();
             if (parent != null) Files.createDirectories(parent);
             try (OutputStream out = Files.newOutputStream(file)) {
-                p.store(out, "URinth sun lens flare. mode: 0 = off, 1 = subtle, 2 = full, 3 = strong. beams (light shafts): 0 = off, 1 = low, 2 = medium, 3 = high, 4 = extreme. style: real or pack. targetFps: frame rate the effects try to keep (0 = no limit). leaves: cheaper Fancy leaves, 0 = off, 1 = light, 2 = balanced, 3 = safe. perfLog: on/off, writes logs/urinth-perf.log when the game hitches. cloudFix: on/off, clouds stay visible at a short render distance. chunkHelpers: auto or 2, 3, 4, 6 helper threads that build chunks. blockUpdates: smooth, auto or instant, how fast blocks you place or break change on screen. skyColors, softFog, realClouds: on/off, the sky look after MakeUp Ultra Fast (sky colours, longer fog, realistic clouds). sunAngle: tilt of the sun's path in degrees, 0, 15, 25, 35 or 45. cloudDepth: flat, standard or full-3d, how many slices the realistic clouds are cut into");
+                p.store(out, "URinth sun lens flare. mode: 0 = off, 1 = subtle, 2 = full, 3 = strong. beams (light shafts): 0 = off, 1 = low, 2 = medium, 3 = high, 4 = extreme. style: real or pack. targetFps: frame rate the effects try to keep (0 = no limit). leaves: cheaper Fancy leaves, 0 = off, 1 = light, 2 = balanced, 3 = safe. perfLog: on/off, writes logs/urinth-perf.log when the game hitches. cloudFix: on/off, clouds stay visible at a short render distance. chunkHelpers: auto or 2, 3, 4, 6 helper threads that build chunks. blockUpdates: smooth, auto or instant, how fast blocks you place or break change on screen. skyColors, softFog, realClouds: on/off, the sky look after MakeUp Ultra Fast (sky colours, longer fog, realistic clouds). sunAngle: tilt of the sun's path in degrees, 0, 15, 25, 35 or 45. cloudQuality: fast, balanced or best, how finely the realistic clouds are worked out");
             }
         } catch (IOException ignored) {
             // the toggle still works for this session

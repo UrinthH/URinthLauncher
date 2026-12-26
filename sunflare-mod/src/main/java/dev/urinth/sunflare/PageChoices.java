@@ -50,14 +50,14 @@ public final class PageChoices {
         + "hard edge. It does not change how far the game draws, so it costs nothing. The fog comes closer in rain and at sunset.";
 
     public static final String REAL_CLOUDS_NAME = "Realistic Clouds";
-    public static final String REAL_CLOUDS_TIP = "Soft 3D clouds like the shader pack's: flat undersides, billowing tops, a bright rim near "
-        + "the sun, grey in rain. They replace the blocky clouds and follow the Clouds video setting (Off hides them). They are a few flat "
-        + "pictures, which costs far less than the pack's, but some GPU time.";
+    public static final String REAL_CLOUDS_TIP = "Soft volumetric clouds like the shader pack's: flat undersides, billowing tops, a bright rim "
+        + "near the sun, grey in rain, drifting with the wind. They replace the blocky clouds and follow the Clouds video setting (Off hides "
+        + "them). They are worked out on a background thread and drawn as one picture, which costs far less than the pack's own shader.";
 
-    public static final String CLOUD_DEPTH_NAME = "Cloud Depth";
-    public static final String CLOUD_DEPTH_TIP = "How many slices the realistic clouds are cut into. Flat is one picture and costs the least. "
-        + "Standard (4 slices) gives them depth. Full 3D (6 slices) is the smoothest and costs the most. The clouds are made again for a "
-        + "moment when you change it.";
+    public static final String CLOUD_QUALITY_NAME = "Cloud Quality";
+    public static final String CLOUD_QUALITY_TIP = "How finely the realistic clouds are worked out. Best is the smoothest and sharpest, Fast is the "
+        + "lightest. The work is done on a background thread a few times a second, not by the game's own thread, so the frame rate stays "
+        + "steady, and Fast and Balanced use less of the processor than Best. Clouds are shown only while the Clouds video setting is not Off.";
 
     public static final String GUARD_NAME = "Perf Guard";
     public static final String GUARD_TIP = "Keeps the sun effects from pulling your FPS below the number you pick: when the frame rate "
@@ -206,27 +206,27 @@ public final class PageChoices {
         }
     }
 
-    /** Cloud Depth: the numbers of slices in {@link SkySettings#CLOUD_DEPTHS}, in the same order. */
-    public enum Depth implements Labeled {
-        FLAT, STANDARD, FULL;
+    /** Cloud Quality: the levels in {@link SkySettings#CLOUD_QUALITIES}, in the same order. */
+    public enum Quality implements Labeled {
+        FAST, BALANCED, BEST;
 
         @Override
         public String label() {
-            return SkySettings.CLOUD_DEPTH_NAMES[ordinal()];
+            return SkySettings.CLOUD_QUALITY_NAMES[ordinal()];
         }
 
-        /** The number of slices this choice stands for. */
-        public int slices() {
-            return SkySettings.CLOUD_DEPTHS[ordinal()];
+        /** The quality level (1..3) this choice stands for. */
+        public int level() {
+            return SkySettings.CLOUD_QUALITIES[ordinal()];
         }
 
-        /** The choice closest to a number of slices. */
-        public static Depth nearest(int slices) {
-            int wanted = SkySettings.nearestDepth(slices);
-            for (Depth d : values()) {
-                if (d.slices() == wanted) return d;
+        /** The choice closest to a quality level. */
+        public static Quality nearest(int level) {
+            int wanted = SkySettings.nearestQuality(level);
+            for (Quality q : values()) {
+                if (q.level() == wanted) return q;
             }
-            return STANDARD;
+            return BALANCED;
         }
     }
 

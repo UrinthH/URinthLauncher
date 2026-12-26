@@ -36,6 +36,12 @@ public final class SkyColors {
     private static final double[] HORIZON_RAIN = {0.35, 0.425, 0.5};
 
     private static final double[] LUMA = {0.299, 0.587, 0.114};
+    /** The pack's own luma weights, used by its cloud colours. */
+    private static final double[] PACK_LUMA = {0.2126, 0.7152, 0.0722};
+    /** The shaded side of the clouds starts from the pack's zenith colour of the day (not the one fitted for the sky gradient). */
+    private static final double[] CLOUD_ZENITH_DAY = {0.143, 0.24394118, 0.36450981};
+    /** The night light on the clouds is tinted blue (the pack multiplies it by this). */
+    private static final double[] NIGHT_CLOUD_TINT = {0.5, 0.6, 0.75};
 
     // sRGB <-> CIE XYZ (D65), the matrices of the standard
     private static final double[][] TO_XYZ = {
@@ -124,12 +130,18 @@ public final class SkyColors {
      * (0 at the horizon, 1 straight up; below the horizon it is the horizon colour). {@code out} gets the colour to show.
      */
     public static void sky(Palette p, double sinElevation, double[] out) {
+        skyRaw(p, sinElevation, out);
+        for (int i = 0; i < 3; i++) out[i] = rollOff(out[i] * EXPOSURE);
+    }
+
+    /** The colour of the sky in a direction before the exposure and the soft roll-off: the numbers the pack mixes its clouds into. */
+    public static void skyRaw(Palette p, double sinElevation, double[] out) {
         double n = clamp(sinElevation, 0.0, 1.0);
         double t = smooth(Math.pow(n, 0.333));
         double[] xyz = new double[3];
         for (int i = 0; i < 3; i++) xyz[i] = p.horizonXyz[i] + (p.zenithXyz[i] - p.horizonXyz[i]) * t;
         fromXyz(xyz, out);
-        for (int i = 0; i < 3; i++) out[i] = rollOff(out[i] * EXPOSURE);
+        for (int i = 0; i < 3; i++) out[i] = Math.max(0.0, out[i]);
     }
 
     /** The colour at eye level, which is also the colour of the fog and of the empty space beyond the world. */
@@ -138,46 +150,55 @@ public final class SkyColors {
     }
 
     /**
-     * The colour the sunlit side of a cloud shows: the pack lights its clouds with the light colour (half grey, a bit brighter) and
-     * lets a little of the horizon colour in.
+     * The colours the pack's clouds are made of, before the exposure and the roll-off: the sunlit side ({@code lit}) and the shaded body
+     * ({@code dark}). They follow the pack's own recipe: the light of the moment (half grey, a bit brighter) with a little of the horizon
+     * colour in it for the lit side, the zenith colour with a little of the lit side in it for the shaded side, both turned towards a
+     * bluish grey when it rains, and the shaded side takes up the sunlight at sunrise and sunset. The pack mixes the two with the depth
+     * of the cloud and only then rolls the result off ({@link #rollOff}); doing it in that order keeps the clouds as bright as the pack's.
      */
-    public static void cloudLit(Palette p, double[] out) {
-        double l = luma(p.light);
+    public static void cloudColours(long dayTime, int moonPhase, double rain, double[] lit, double[] dark) {
+        double dm = dayMoment(dayTime);
+        double night = nightBright(moonPhase);
+        double r = clamp(rain, 0.0, 1.0);
+
+        double[] zenith = new double[3];
+        blend(dm, ZENITH_SUNSET_CLOUD, CLOUD_ZENITH_DAY, ZENITH_NIGHT, night, zenith);
+        double zenithAverage = (zenith[0] + zenith[1] + zenith[2]) / 3.0;
+        for (int i = 0; i < 3; i++) zenith[i] += (ZENITH_RAIN[i] * zenithAverage - zenith[i]) * r;
+
+        double[] nightLight = new double[3];
+        for (int i = 0; i < 3; i++) nightLight[i] = LIGHT_NIGHT[i] * NIGHT_CLOUD_TINT[i];
+        double[] aux = new double[3];
+        blend(dm, LIGHT_SUNSET, LIGHT_DAY, nightLight, night, aux);
+        double zenithAverage2 = (zenith[0] + zenith[1] + zenith[2]) / 3.0;
+        for (int i = 0; i < 3; i++) aux[i] += (ZENITH_RAIN[i] * zenithAverage2 - aux[i]) * r;
+        double auxLuma = packLuma(aux);
+
+        double[] horizon = new double[3];
+        blend(dm, HORIZON_SUNSET, HORIZON_DAY, HORIZON_NIGHT, night, horizon);
         for (int i = 0; i < 3; i++) {
-            double aux = clamp((l + (p.light[i] - l) * 0.5) * 1.5, 0.0, 1.4);
-            out[i] = rollOff((aux * 0.7 + p.horizon[i] * 0.3) * EXPOSURE);
+            double base = clamp((auxLuma + (aux[i] - auxLuma) * 0.5) * 1.5, 0.0, 1.4);
+            double c = base * 0.7 + horizon[i] * 0.3;
+            lit[i] = c + (HORIZON_RAIN[i] * auxLuma * 5.0 - c) * r;
         }
+
+        double[] shaded = new double[3];
+        for (int i = 0; i < 3; i++) shaded[i] = zenith[i] + (lit[i] - zenith[i]) * 0.22;
+        double[] atSunset = new double[3];
+        blend(dm, aux, shaded, shaded, 1.0, atSunset);
+        for (int i = 0; i < 3; i++) dark[i] = shaded[i] + (atSunset[i] - shaded[i]) * 0.4;
     }
 
-    private static volatile double[] litDay;
+    private static final double[] ZENITH_SUNSET_CLOUD = {0.143, 0.24394118, 0.36450981};
 
-    private static double[] dayLit() {
-        double[] d = litDay;
-        if (d == null) {
-            Palette day = new Palette();
-            palette(6000L, 0, 0.0, 0.0, day);
-            d = new double[3];
-            cloudLit(day, d);
-            litDay = d;
-        }
-        return d;
-    }
-
-    /**
-     * How much of its daytime brightness a cloud keeps now, per channel (0..1): 1 at noon, orange-ish at sunset, dark at night, grey
-     * and dim in rain. It multiplies the cloud picture, which is made for a sunny day.
-     */
-    public static void cloudTint(Palette p, double[] out) {
-        double[] lit = new double[3];
-        cloudLit(p, lit);
-        double[] day = dayLit();
-        for (int i = 0; i < 3; i++) out[i] = clamp(lit[i] / day[i], 0.0, 1.0);
+    private static double packLuma(double[] c) {
+        return c[0] * PACK_LUMA[0] + c[1] * PACK_LUMA[1] + c[2] * PACK_LUMA[2];
     }
 
     // ---- colour maths ---------------------------------------------------------------------------------------------------
 
     /** The pack's final soft roll-off: values above about 1 flatten towards white instead of being cut off. */
-    static double rollOff(double c) {
+    public static double rollOff(double c) {
         double v = Math.max(0.0, c) * 1.4;
         v = v / Math.pow(Math.pow(v, 2.5) + 1.0, 0.4);
         return Math.min(1.0, Math.pow(v, 1.15));

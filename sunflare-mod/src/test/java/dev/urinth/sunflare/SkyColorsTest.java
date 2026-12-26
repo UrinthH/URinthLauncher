@@ -80,24 +80,67 @@ class SkyColorsTest {
                         SkyColors.sky(p, s, c);
                         for (int k = 0; k < 3; k++) assertTrue(c[k] >= 0.0 && c[k] <= 1.0);
                     }
-                    SkyColors.cloudTint(p, c);
-                    for (int k = 0; k < 3; k++) assertTrue(c[k] >= 0.0 && c[k] <= 1.0);
+                    double[] lit = new double[3];
+                    double[] dark = new double[3];
+                    SkyColors.cloudColours(t, moon, rain, lit, dark);
+                    for (int k = 0; k < 3; k++) {
+                        assertTrue(lit[k] >= 0.0 && lit[k] < 3.0 && dark[k] >= 0.0 && dark[k] < 3.0, "cloud colour at " + t + " rain " + rain);
+                        assertTrue(SkyColors.rollOff(lit[k] * SkyColors.EXPOSURE) <= 1.0 && SkyColors.rollOff(dark[k] * SkyColors.EXPOSURE) <= 1.0);
+                    }
                 }
             }
         }
     }
 
+    /** The colour of a cloud's lit or shaded side as it is shown, 0..255 per channel. */
+    private static int[] shown(long dayTime, double rain, boolean lit) {
+        double[] l = new double[3];
+        double[] d = new double[3];
+        SkyColors.cloudColours(dayTime, 0, rain, l, d);
+        double[] c = lit ? l : d;
+        int[] out = new int[3];
+        for (int i = 0; i < 3; i++) out[i] = (int) Math.round(SkyColors.rollOff(c[i] * SkyColors.EXPOSURE) * 255.0);
+        return out;
+    }
+
+    private static int sum(int[] c) {
+        return c[0] + c[1] + c[2];
+    }
+
     @Test
-    void cloudsAreFullyLitAtNoonAndDimmerAtNightAndWarmAtSunset() {
-        double[] noon = new double[3];
-        SkyColors.cloudTint(palette(6000L, 0.0, 0.0), noon);
-        for (int k = 0; k < 3; k++) assertEquals(1.0, noon[k], 0.02);
-        double[] night = new double[3];
-        SkyColors.cloudTint(palette(18000L, 0.0, 0.0), night);
-        for (int k = 0; k < 3; k++) assertTrue(night[k] < 0.5 * noon[k]);
-        double[] sunset = new double[3];
-        SkyColors.cloudTint(palette(12600L, 0.0, 0.0), sunset);
-        assertTrue(sunset[0] > sunset[2], "sunset light is warm");
+    void cloudsAreWhiteOnTheirSunSideAndBlueGreyUnderneathAtNoon() {
+        near(new int[] {218, 220, 225}, shown(6000L, 0.0, true), 8);
+        near(new int[] {97, 121, 147}, shown(6000L, 0.0, false), 8);
+        assertTrue(sum(shown(6000L, 0.0, true)) > sum(shown(6000L, 0.0, false)) + 150, "the lit side is much brighter than the body");
+    }
+
+    @Test
+    void cloudsAreDimmerAtNightAndWarmAtSunset() {
+        assertTrue(sum(shown(18000L, 0.0, true)) < 90, "dark at night");
+        assertTrue(sum(shown(18000L, 0.0, true)) < sum(shown(6000L, 0.0, true)) / 4);
+        int[] sunset = shown(12600L, 0.0, true);
+        assertTrue(sunset[0] > sunset[2] + 30, "sunset light is warm: " + sunset[0] + " " + sunset[2]);
+        assertTrue(sum(sunset) < sum(shown(6000L, 0.0, true)), "and dimmer than noon");
+    }
+
+    @Test
+    void cloudsTurnDarkBlueGreyInRainAndDarkerInAThunderstorm() {
+        int[] dry = shown(6000L, 0.0, true);
+        int[] wet = shown(6000L, 1.0, true);
+        assertTrue(sum(wet) < sum(dry) - 200, "much darker in rain");
+        assertTrue(wet[2] > wet[0], "with a blue grey");
+        int[] half = shown(6000L, 0.5, true);
+        assertTrue(sum(dry) > sum(half) && sum(half) > sum(wet), "in between at half rain");
+        double[] lit = new double[3];
+        double[] dark = new double[3];
+        SkyColors.cloudColours(6000L, 0, 7.0, lit, dark);
+        double[] lit1 = new double[3];
+        double[] dark1 = new double[3];
+        SkyColors.cloudColours(6000L, 0, 1.0, lit1, dark1);
+        for (int i = 0; i < 3; i++) {
+            assertEquals(lit1[i], lit[i], 1.0e-12, "rain above 1 counts as 1");
+            assertEquals(dark1[i], dark[i], 1.0e-12);
+        }
     }
 
     @Test

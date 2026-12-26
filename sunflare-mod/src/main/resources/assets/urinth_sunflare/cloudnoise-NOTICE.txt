@@ -1,0 +1,22 @@
+Cloud noise of the Realistic Clouds (cloudnoise.bin)
+=====================================================
+
+cloudnoise.bin is the cloud noise picture of the shader pack "MakeUp - Ultra Fast" 9.6b by javiergcim
+(shaders/textures/clouds_natural_512_R_8bit.png): 512 x 512 values of 8 bits, stored here as raw bytes,
+row after row, top row first (262144 bytes). The values are exactly the pack's; only the file format was changed
+(PNG to raw bytes), so that the mod can read it without an image library.
+
+    SHA-256 of cloudnoise.bin: 3811759cd792e9f4a5a70169f2674a2b0d28a953ddd68a2af07ff94992ae0c0b
+
+    Author:   javiergcim (Javier Garduno)
+    Pack:     https://modrinth.com/shader/makeup-ultra-fast-shaders
+    Source:   https://github.com/javiergcim/MakeUpUltraFast
+    License:  GNU Lesser General Public License v3.0
+              (the pack's LICENSE file is included next to this one as LICENSE-MakeUpUltraFast-LGPL-3.0.txt;
+               the GNU General Public License v3.0 that it builds on: https://www.gnu.org/licenses/gpl-3.0.txt)
+
+The pack's author asks that anyone who uses the pack's work adds a credit and the official URLs: this is that credit.
+
+The rest of this mod is MIT licensed and does not contain any of the pack's shader code. The noise is only data: to use
+another noise, replace cloudnoise.bin with a file of the same format (512 x 512 bytes), or delete it, and the mod makes
+up a noise of its own (CloudField.field) instead.

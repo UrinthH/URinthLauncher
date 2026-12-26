@@ -2,18 +2,36 @@ package dev.urinth.sunflare;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
-/** The cloud pictures: the noise has the pack's spread and tiles, and the slices of the slab have the right shape and shading. */
+/**
+ * The cloud noise: the pack's own picture is in the mod unchanged and is read right, it has the spread and the coverage the cut levels
+ * need and it tiles; the made-up noise that stands in for it has the same spread and tiles too.
+ */
 class CloudFieldTest {
     private static final long SEED = 20261222L;
-    private static float[] noise;
+    private static float[] made;
+    private static float[] pack;
 
     private static synchronized float[] field() {
-        if (noise == null) noise = CloudField.field(CloudField.SIZE, SEED);
-        return noise;
+        if (made == null) made = CloudField.field(CloudField.SIZE, SEED);
+        return made;
+    }
+
+    private static synchronized float[] packNoise() {
+        if (pack == null) pack = CloudField.packNoise();
+        return pack;
     }
 
     private static double share(float[] v, double above) {
@@ -22,27 +40,22 @@ class CloudFieldTest {
         return (double) n / v.length;
     }
 
-    @Test
-    void theNoiseHasThePacksMeanSpreadAndCoverage() {
-        float[] f = field();
-        assertEquals(CloudField.SIZE * CloudField.SIZE, f.length);
+    private static void assertSpread(float[] f, double meanTolerance, double sdTolerance) {
         double sum = 0;
         for (float v : f) sum += v;
         double mean = sum / f.length;
         double sq = 0;
         for (float v : f) sq += (v - mean) * (v - mean);
         double sd = Math.sqrt(sq / f.length);
-        assertEquals(0.501, mean, 0.01);
-        assertEquals(0.142, sd, 0.012);
+        assertEquals(0.501, mean, meanTolerance);
+        assertEquals(0.142, sd, sdTolerance);
         // the pack's picture: 36% of it is above 0.55 (fair weather clouds) and 97% above 0.25 (rain)
         assertEquals(0.36, share(f, 0.55), 0.05);
         assertEquals(0.97, share(f, 0.25), 0.03);
         for (float v : f) assertTrue(v >= 0.0f && v <= 1.0f);
     }
 
-    @Test
-    void theNoiseTilesWithoutSeams() {
-        float[] f = field();
+    private static void assertTiles(float[] f) {
         int n = CloudField.SIZE;
         double inside = 0;
         double seamX = 0;
@@ -59,6 +72,101 @@ class CloudFieldTest {
         assertTrue(seamY < 2.5 * inside + 0.002, "top/bottom seam " + seamY + " vs " + inside);
     }
 
+    // ---- the pack's picture --------------------------------------------------------------------------------------------------------
+
+    @Test
+    void thePacksNoisePictureIsInTheModAndHasTheRightSize() {
+        float[] f = packNoise();
+        assertNotNull(f, "cloudnoise.bin is part of the mod");
+        assertEquals(CloudField.SIZE * CloudField.SIZE, f.length);
+    }
+
+    @Test
+    void thePacksNoiseIsReadRowAfterRowTopRowFirst() {
+        float[] f = packNoise();
+        int n = CloudField.SIZE;
+        // values of the pack's clouds_natural_512_R_8bit.png at (row, column), 8 bits each
+        assertEquals(129.0f / 255.0f, f[0 * n + 0], 1.0e-6f);
+        assertEquals(129.0f / 255.0f, f[0 * n + 511], 1.0e-6f);
+        assertEquals(115.0f / 255.0f, f[511 * n + 0], 1.0e-6f);
+        assertEquals(132.0f / 255.0f, f[255 * n + 255], 1.0e-6f);
+        assertEquals(160.0f / 255.0f, f[100 * n + 300], 1.0e-6f);
+    }
+
+    @Test
+    void thePacksNoiseHasThePacksMeanSpreadAndCoverageAndTiles() {
+        float[] f = packNoise();
+        assertSpread(f, 0.005, 0.006);
+        assertTiles(f);
+    }
+
+    @Test
+    void theNoticeNamesTheExactFileItDescribes() throws IOException, NoSuchAlgorithmException {
+        byte[] raw;
+        try (InputStream in = CloudField.class.getResourceAsStream(CloudField.NOISE_RESOURCE)) {
+            assertNotNull(in);
+            raw = in.readAllBytes();
+        }
+        assertEquals(CloudField.SIZE * CloudField.SIZE, raw.length);
+        String notice;
+        try (InputStream in = CloudField.class.getResourceAsStream("/assets/urinth_sunflare/cloudnoise-NOTICE.txt")) {
+            assertNotNull(in, "the credit for the pack's noise travels with it");
+            notice = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        Matcher m = Pattern.compile("SHA-256 of cloudnoise\\.bin:\\s*([0-9a-f]{64})").matcher(notice);
+        assertTrue(m.find(), "the notice states the SHA-256 of the file");
+        StringBuilder hex = new StringBuilder();
+        for (byte b : MessageDigest.getInstance("SHA-256").digest(raw)) hex.append(String.format("%02x", b));
+        assertEquals(m.group(1), hex.toString(), "the file is the one the notice describes");
+        for (String needle : new String[] {"javiergcim", "https://modrinth.com/shader/makeup-ultra-fast-shaders",
+            "https://github.com/javiergcim/MakeUpUltraFast", "GNU Lesser General Public License"}) {
+            assertTrue(notice.contains(needle), "the notice names " + needle);
+        }
+        try (InputStream in = CloudField.class.getResourceAsStream("/assets/urinth_sunflare/LICENSE-MakeUpUltraFast-LGPL-3.0.txt")) {
+            assertNotNull(in, "the licence text travels with the noise");
+            assertTrue(new String(in.readAllBytes(), StandardCharsets.UTF_8).contains("GNU LESSER GENERAL PUBLIC LICENSE"));
+        }
+    }
+
+    @Test
+    void loadGivesThePacksNoiseAndTheStandInOnlyWhenThereIsNone() {
+        float[] loaded = CloudField.load();
+        float[] packs = packNoise();
+        assertEquals(packs.length, loaded.length);
+        for (int i = 0; i < packs.length; i += 997) assertEquals(packs[i], loaded[i], 0.0f);
+    }
+
+    @Test
+    void decodeTakesExactlyOneFullPicture() {
+        assertNull(CloudField.decode(null));
+        assertNull(CloudField.decode(new byte[0]));
+        assertNull(CloudField.decode(new byte[CloudField.SIZE * CloudField.SIZE - 1]));
+        assertNull(CloudField.decode(new byte[CloudField.SIZE * CloudField.SIZE + 1]));
+        byte[] raw = new byte[CloudField.SIZE * CloudField.SIZE];
+        raw[0] = (byte) 255;
+        raw[1] = (byte) 128;
+        raw[2] = 0;
+        float[] f = CloudField.decode(raw);
+        assertNotNull(f);
+        assertEquals(1.0f, f[0], 1.0e-6f);
+        assertEquals(128.0f / 255.0f, f[1], 1.0e-6f);
+        assertEquals(0.0f, f[2], 1.0e-6f);
+    }
+
+    // ---- the made-up noise that stands in for it -----------------------------------------------------------------------------------
+
+    @Test
+    void theMadeUpNoiseHasThePacksMeanSpreadAndCoverage() {
+        float[] f = field();
+        assertEquals(CloudField.SIZE * CloudField.SIZE, f.length);
+        assertSpread(f, 0.01, 0.012);
+    }
+
+    @Test
+    void theMadeUpNoiseTilesWithoutSeams() {
+        assertTiles(field());
+    }
+
     @Test
     void theSameSeedGivesTheSameCloudsAndAnotherSeedOtherOnes() {
         float[] a = CloudField.field(64, 7L);
@@ -72,134 +180,14 @@ class CloudFieldTest {
         }
         assertTrue(same);
         assertTrue(differs);
+        assertFalse(a.length == 0);
     }
 
     @Test
-    void theSlabFormulasAreThePacks() {
-        assertEquals(0.0, CloudField.thickness(0.55, 0.55), 1.0e-9);
-        assertEquals(0.0, CloudField.thickness(0.2, 0.55), 1.0e-9);
-        assertEquals(1.0, CloudField.thickness(1.0, 0.55), 1.0e-9);
-        assertEquals(0.5, CloudField.thickness(0.775, 0.55), 1.0e-9);
-        assertEquals(0.5, CloudField.thickness(0.625, 0.25), 1.0e-9);
-        assertEquals(SkyLayout.CENTER_FRACTION, CloudField.bottomOf(0.0), 1.0e-9);
-        assertEquals(SkyLayout.CENTER_FRACTION, CloudField.topOf(0.0), 1.0e-9);
-        assertEquals(0.0, CloudField.bottomOf(1.0), 1.0e-9);
-        assertEquals(1.0, CloudField.topOf(1.0), 1.0e-9);
-        // flat bottom, tall top: a cloud grows 4 times further up than down
-        double v = 0.3;
-        assertEquals(SkyLayout.CENTER_FRACTION - CloudField.bottomOf(v), (CloudField.topOf(v) - SkyLayout.CENTER_FRACTION) * 56.0 / 215.0, 1.0e-9);
-    }
-
-    @Test
-    void slicesHaveTheRightSizeAndCloudOnlyWhereTheNoiseIsAboveTheCut() {
-        float[] f = field();
-        double[] heights = SkyLayout.sliceHeights(4);
-        byte[][] s = CloudField.slices(f, CloudField.SIZE, CloudField.CLEAR_UMBRAL, false, heights);
-        assertEquals(4, s.length);
-        for (byte[] slice : s) assertEquals(CloudField.SIZE * CloudField.SIZE * 4, slice.length);
-        for (int i = 0; i < f.length; i++) {
-            if (f[i] <= CloudField.CLEAR_UMBRAL) {
-                for (byte[] slice : s) assertEquals(0, slice[i * 4 + 3] & 0xFF, "no cloud under the cut level");
-            }
-        }
-    }
-
-    @Test
-    void higherSlicesHoldLessCloudBecauseOnlyTheTallTopsReachThem() {
-        byte[][] s = CloudField.slices(field(), CloudField.SIZE, CloudField.CLEAR_UMBRAL, false, SkyLayout.sliceHeights(6));
-        double middle = CloudField.coverageOf(s[1]);
-        double top = CloudField.coverageOf(s[5]);
-        assertTrue(middle > 0.2, "most of the cloud is low: " + middle);
-        assertTrue(top < middle * 0.6, "the highest slice holds the tall tops only: " + top + " vs " + middle);
-        assertTrue(top > 0.0005, "but a few tops reach it");
-    }
-
-    @Test
-    void rainCoversMoreOfTheSkyThanFairWeather() {
-        double[] one = SkyLayout.sliceHeights(1);
-        double fair = CloudField.coverageOf(CloudField.slices(field(), CloudField.SIZE, CloudField.CLEAR_UMBRAL, false, one)[0]);
-        double rain = CloudField.coverageOf(CloudField.slices(field(), CloudField.SIZE, CloudField.RAIN_UMBRAL, true, one)[0]);
-        assertTrue(rain > 0.5 && rain > fair + 0.2, "rain " + rain + " fair " + fair);
-    }
-
-    private static double brightness(byte[] slice, boolean opaqueOnly) {
-        double sum = 0;
-        int n = 0;
-        for (int i = 0; i < slice.length; i += 4) {
-            int a = slice[i + 3] & 0xFF;
-            if (opaqueOnly ? a < 250 : a < 1) continue;
-            sum += (slice[i] & 0xFF) + (slice[i + 1] & 0xFF) + (slice[i + 2] & 0xFF);
-            n++;
-        }
-        return n == 0 ? -1.0 : sum / n / 3.0;
-    }
-
-    @Test
-    void theUndersideIsDarkerThanTheTopsAndTheColourIsBlueGrey() {
-        byte[][] s = CloudField.slices(field(), CloudField.SIZE, CloudField.CLEAR_UMBRAL, false, SkyLayout.sliceHeights(4));
-        double under = brightness(s[0], true);
-        double tops = brightness(s[3], true);
-        assertTrue(under > 0 && tops > 0, "both have solid cloud");
-        assertTrue(tops > under + 15.0, "tops " + tops + " underside " + under);
-        // every texel is lit white at most and a blue-grey at least, never black and never tinted red
-        for (byte[] slice : s) {
-            for (int i = 0; i < slice.length; i += 4) {
-                int r = slice[i] & 0xFF;
-                int g = slice[i + 1] & 0xFF;
-                int b = slice[i + 2] & 0xFF;
-                assertTrue(r >= 100 && b >= r && g >= r && b <= 255, "texel " + r + "," + g + "," + b);
-            }
-        }
-    }
-
-    @Test
-    void seeThroughTexelsKeepACloudColourSoTheEdgesDoNotDarkenInTheMipLevels() {
-        byte[][] s = CloudField.slices(field(), CloudField.SIZE, CloudField.CLEAR_UMBRAL, false, SkyLayout.sliceHeights(2));
-        double edge = brightness(s[0], false);
-        assertTrue(edge > 150.0, "average colour of all cloud texels: " + edge);
-        for (int i = 0; i < s[0].length; i += 4) {
-            if ((s[0][i + 3] & 0xFF) == 0) {
-                assertTrue((s[0][i] & 0xFF) > 100, "colour of a see-through texel");
-                break;
-            }
-        }
-    }
-
-    @Test
-    void thinCloudIsSeeThroughAndThickCloudIsSolid() {
-        // a cloud of thickness v spans 0.15 of the slab or more before it is opaque; check on a hand-made field
-        float[] f = new float[16 * 16];
-        java.util.Arrays.fill(f, 0.3f);
-        f[0] = 0.56f;   // barely above the cut: very thin
-        f[1] = 0.62f;   // thickness 0.16 of the way up: solid
-        f[2] = 0.9f;    // thick
-        byte[][] s = CloudField.slices(f, 16, CloudField.CLEAR_UMBRAL, false, SkyLayout.sliceHeights(1));
-        int thin = s[0][3] & 0xFF;
-        int solid = s[0][7] & 0xFF;
-        int thick = s[0][11] & 0xFF;
-        assertTrue(thin > 0 && thin < 110, "thin: " + thin);
-        assertEquals(255, solid, 3, "solid");
-        assertEquals(255, thick);
-        assertEquals(0, s[0][4 * 5 + 3] & 0xFF);
-    }
-
-    @Test
-    void mipLevelsHalveTheSizeAndKeepTheAverage() {
-        int n = 8;
-        byte[] a = new byte[n * n * 4];
-        for (int i = 0; i < a.length; i++) a[i] = (byte) (i % 4 == 3 ? 200 : 100);
-        byte[] h = CloudField.halve(a, n);
-        assertEquals((n / 2) * (n / 2) * 4, h.length);
-        for (int i = 0; i < h.length; i++) assertEquals(i % 4 == 3 ? 200 : 100, h[i] & 0xFF);
-        assertEquals(CloudField.SIZE >> CloudField.MIP_LEVELS, 16, "the smallest level is 16 texels wide");
-        assertFalse(CloudField.coverageOf(new byte[0]) > 0.0);
-    }
-
-    @Test
-    void makingAllSlicesIsQuick() {
-        long start = System.nanoTime();
-        CloudField.slices(field(), CloudField.SIZE, CloudField.CLEAR_UMBRAL, false, SkyLayout.sliceHeights(SkyLayout.MAX_SLICES));
-        long ms = (System.nanoTime() - start) / 1_000_000L;
-        assertTrue(ms < 5000, "8 slices took " + ms + " ms");
+    void theCutLevelsArethePacks() {
+        assertEquals(0.55, CloudField.CLEAR_UMBRAL, 1.0e-9);
+        assertEquals(0.25, CloudField.RAIN_UMBRAL, 1.0e-9);
+        assertEquals(3600.0, CloudField.TILE_BLOCKS, 1.0e-9);
+        assertTrue(CloudField.RAIN_UMBRAL < CloudField.CLEAR_UMBRAL);
     }
 }

@@ -1,8 +1,6 @@
 package dev.urinth.sunflare;
 
 import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.platform.TextureUtil;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -19,8 +17,6 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.CoreShaders;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.client.renderer.FogParameters;
-import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -34,12 +30,12 @@ import org.joml.Vector4f;
  *   <li><b>Sky Colors</b>: the flat sky is replaced by a dome with a deep blue top and a pale horizon, warm sunsets and dark blue nights
  *   ({@link SkyColors}), and the fog and the empty space beyond the world take the colour of the horizon,</li>
  *   <li><b>Soft Fog</b>: the world fades out over a longer stretch instead of ending in a hard edge ({@link FogCurve}),</li>
- *   <li><b>Realistic Clouds</b>: soft, shaded clouds with depth, drawn as a few stacked slices of a cloud slab ({@link CloudField}) at the
- *   heights of the pack's clouds, instead of the blocky ones.</li>
+ *   <li><b>Realistic Clouds</b>: soft volumetric clouds at the heights of the pack's clouds, instead of the blocky ones. They are worked
+ *   out on a background thread as one picture of the whole sky ({@link CloudDome}, {@link CloudPicture}) and drawn on a dome.</li>
  * </ul>
  * The game's sky code calls into this class through the mixins {@code SkyRendererMixin} and {@code FogRendererMixin}. Everything that
  * draws is wrapped so that one error turns only that part off (and the game draws its own sky, fog or clouds again) instead of crashing.
- * The sky is drawn from a few hundred vertices; the cloud slices are made once on a background thread and then only drawn as pictures.
+ * The sky is drawn from a few hundred vertices; the cloud picture is made a few times a second on a background thread and then only drawn.
  */
 public final class SkyLook {
     private SkyLook() {}
@@ -60,11 +56,11 @@ public final class SkyLook {
     private static final long START_NANOS = System.nanoTime();
 
     /**
-     * Whether the game's own clouds are hidden because the realistic ones are drawn in their place. Until the cloud pictures are made
+     * Whether the game's own clouds are hidden because the realistic ones are drawn in their place. Until the cloud picture is made
      * (a fraction of a second after the first sky) the game's own clouds stay.
      */
     public static boolean replacesGameClouds() {
-        if (!SkySettings.realClouds() || cloudsFailed || CloudPictures.failed || !CloudPictures.ready()) return false;
+        if (!SkySettings.realClouds() || cloudsFailed || CloudPicture.failed || !CloudPicture.ready()) return false;
         try {
             ClientLevel level = Minecraft.getInstance().level;
             return level != null && level.effects().skyType() == DimensionSpecialEffects.SkyType.OVERWORLD
@@ -202,15 +198,11 @@ public final class SkyLook {
 
     private static final int CLOUD_RINGS = SkyLayout.CLOUD_RINGS.length;
     private static final int CLOUD_SEGMENTS = SkyLayout.CLOUD_SEGMENTS;
-    /** How far out a flat layer is seen at a ring, per block of height above the player (the cotangent of the ring's height). */
-    private static final double[] CLOUD_COT = new double[CLOUD_RINGS];
-    private static final double[] CLOUD_COS = new double[CLOUD_SEGMENTS + 1];
-    private static final double[] CLOUD_SINA = new double[CLOUD_SEGMENTS + 1];
     private static final double[][][] CLOUD_DIR = new double[CLOUD_RINGS][CLOUD_SEGMENTS][3];
-    private static final double[] CLOUD_SIN = new double[CLOUD_RINGS];
-    // used on the render thread only: the colour of every cloud vertex (the same for all slices) and how much each ring shows
-    private static final float[][][] CLOUD_COL = new float[CLOUD_RINGS][CLOUD_SEGMENTS][3];
-    private static final float[] CLOUD_FADE = new float[CLOUD_RINGS];
+    // used on the render thread only: where in the cloud picture every vertex of the dome reads it this frame
+    private static final float[][] CLOUD_U = new float[CLOUD_RINGS][CLOUD_SEGMENTS];
+    private static final float[][] CLOUD_V = new float[CLOUD_RINGS][CLOUD_SEGMENTS];
+    private static final double[] CLOUD_UV = new double[2];
 
     static {
         for (int r = 0; r < DOME_RINGS; r++) {
@@ -218,14 +210,7 @@ public final class SkyLook {
             for (int s = 0; s <= DOME_SEGMENTS; s++) SkyLayout.domeVertex(r, s, DOME_POS[r][s]);
         }
         for (int r = 0; r < CLOUD_RINGS; r++) {
-            CLOUD_SIN[r] = Math.sin(Math.toRadians(SkyLayout.CLOUD_RINGS[r]));
-            CLOUD_COT[r] = SkyLayout.reach(1.0, SkyLayout.CLOUD_RINGS[r]);
             for (int s = 0; s < CLOUD_SEGMENTS; s++) SkyLayout.direction(SkyLayout.CLOUD_RINGS[r], s, CLOUD_SEGMENTS, CLOUD_DIR[r][s]);
-        }
-        for (int s = 0; s <= CLOUD_SEGMENTS; s++) {
-            double a = s * (2.0 * Math.PI / CLOUD_SEGMENTS);
-            CLOUD_COS[s] = Math.cos(a);
-            CLOUD_SINA[s] = Math.sin(a);
         }
     }
 
@@ -316,15 +301,15 @@ public final class SkyLook {
     /**
      * Draws the realistic clouds, after the sun, the moon and the stars (so the sun goes behind a cloud). The clouds are drawn only where
      * the game would draw its own: the overworld, when the Clouds video setting is not Off, and when the player is not under water.
-     * They are a few flat slices of a cloud slab at the real cloud heights, each one picture. The highest slice is drawn first and the
-     * lower ones over it, so you look up at the flat underside of the clouds and see their tops over the edges.
+     * They are one picture of the whole sky ({@link CloudPicture}), drawn once on a dome around the player; every frame the picture is
+     * slid a little ({@link CloudDome#warp}) to follow the wind and the player's steps, so the clouds move smoothly.
      */
     public static void drawClouds() {
         if (!SkySettings.realClouds()) {
-            CloudPictures.freeIfUnused();
+            CloudPicture.freeIfUnused();
             return;
         }
-        if (cloudsFailed || CloudPictures.failed) return;
+        if (cloudsFailed || CloudPicture.failed) return;
         FogParameters previousFog = null;
         boolean stateChanged = false;
         try {
@@ -335,39 +320,20 @@ public final class SkyLook {
             Camera camera = mc.gameRenderer.getMainCamera();
             if (camera.getFluidInCamera() != FogType.NONE) return;
 
-            float rain = level.getRainLevel(1.0f);
-            double overcast = SunMath.smoothstep(0.05, 0.85, rain);
-            CloudPictures.service(overcast > 0.005, SkySettings.cloudDepth());
-            if (!CloudPictures.ready()) return;
-            boolean heavyReady = overcast > 0.005 && CloudPictures.heavyReady();
-            float heavyWeight = heavyReady ? (float) overcast : 0.0f;
-            float clearWeight = heavyReady ? (float) (1.0 - overcast) : 1.0f;
-
-            SkyColors.Palette p = palette(level);
-            double[] tint = new double[3];
-            SkyColors.cloudTint(p, tint);
-            double dim = 1.0 - 0.3 * level.getThunderLevel(1.0f);
-            double[] horizon = new double[3];
-            SkyColors.horizon(p, horizon);
-            double[] sun = new double[3];
-            SunMath.sunDirection(level.getDayTime(), sun);
-            double sunUp = SkyLayout.sunUp(sun[1]);
             net.minecraft.world.phys.Vec3 pos = camera.getPosition();
-            double[] phase = new double[2];
-            SkyLayout.picturePhase(pos.x, pos.z, (System.nanoTime() - START_NANOS) / 1.0e9, phase);
+            double seconds = (System.nanoTime() - START_NANOS) / 1.0e9;
+            CloudPicture.service(pos.x, pos.y, pos.z, seconds, SkySettings.cloudQuality(), level.getDayTime(), level.getMoonPhase(),
+                level.getRainLevel(1.0f), level.getThunderLevel(1.0f));
+            if (!CloudPicture.ready()) return;
 
-            // colour of every vertex: the same for all slices and both pictures (only the alpha differs)
+            // where every vertex of the dome reads the picture now
+            double[] stamp = CloudPicture.stamp();
             for (int r = 0; r < CLOUD_RINGS; r++) {
-                CLOUD_FADE[r] = (float) SkyLayout.cloudFade(CLOUD_SIN[r]);
-                double haze = SkyLayout.cloudHaze(CLOUD_SIN[r]);
                 for (int s = 0; s < CLOUD_SEGMENTS; s++) {
                     double[] d = CLOUD_DIR[r][s];
-                    double glow = SkyLayout.silverLining(d[0] * sun[0] + d[1] * sun[1] + d[2] * sun[2], sunUp);
-                    for (int k = 0; k < 3; k++) {
-                        double base = SkyLayout.BASE_LIGHT * tint[k] * dim;
-                        double light = base + (1.0 - base) * glow * tint[k];
-                        CLOUD_COL[r][s][k] = (float) (light + (horizon[k] * 0.95 - light) * haze);
-                    }
+                    CloudDome.warp(d[0], d[1], d[2], pos.x, pos.y, pos.z, seconds, stamp, CLOUD_UV);
+                    CLOUD_U[r][s] = edge(CLOUD_UV[0]);
+                    CLOUD_V[r][s] = edge(CLOUD_UV[1]);
                 }
             }
 
@@ -377,13 +343,14 @@ public final class SkyLook {
             RenderSystem.disableDepthTest();
             RenderSystem.depthMask(false);
             RenderSystem.enableBlend();
-            RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+            // the picture holds colours already multiplied by their opacity
+            RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
                 GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
             RenderSystem.disableCull();
             RenderSystem.setShader(CoreShaders.POSITION_TEX_COLOR);
             RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-            if (clearWeight > 0.005f) drawStack(CloudPictures.clearTextures(), clearWeight, pos.y, phase);
-            if (heavyWeight > 0.005f) drawStack(CloudPictures.heavyTextures(), heavyWeight, pos.y, phase);
+            RenderSystem.setShaderTexture(0, CloudPicture.textureId());
+            drawCloudDome();
             endDraw(previousFog);
         } catch (Throwable t) {
             cloudsFailed = true;
@@ -392,270 +359,31 @@ public final class SkyLook {
         }
     }
 
-    /** One set of slices, the highest first: a slice closer than {@link SkyLayout#MIN_GAP} above the player is left out. */
-    private static void drawStack(DynamicTexture[] textures, float weight, double playerY, double[] phase) {
-        double[] heights = CloudPictures.heights();
-        int count = Math.min(textures.length, heights.length);
-        for (int k = count - 1; k >= 0; k--) {
-            if (textures[k] == null) continue;
-            double gap = SkyLayout.sliceY(heights[k]) - playerY;
-            if (gap < SkyLayout.MIN_GAP) continue;
-            drawSlice(textures[k], weight, gap, phase);
-        }
+    /** Keeps a coordinate of the picture off its very edge. */
+    private static float edge(double c) {
+        return (float) (c < 0.002 ? 0.002 : (c > 0.998 ? 0.998 : c));
     }
 
-    private static void drawSlice(DynamicTexture texture, float weight, double gap, double[] phase) {
-        RenderSystem.setShaderTexture(0, texture.getId());
-        float u0 = (float) phase[0];
-        float v0 = (float) phase[1];
+    /** The dome the picture is drawn on: rings from straight up down to where the clouds have faded out, one draw call. */
+    private static void drawCloudDome() {
         BufferBuilder buf = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
         for (int r = 0; r < CLOUD_RINGS - 1; r++) {
             for (int s = 0; s < CLOUD_SEGMENTS; s++) {
                 int next = (s + 1) % CLOUD_SEGMENTS;
-                cloudVertex(buf, r, s, s, gap, u0, v0, weight);
-                cloudVertex(buf, r, s + 1, next, gap, u0, v0, weight);
-                cloudVertex(buf, r + 1, s + 1, next, gap, u0, v0, weight);
-                cloudVertex(buf, r + 1, s, s, gap, u0, v0, weight);
+                cloudVertex(buf, r, s);
+                cloudVertex(buf, r, next);
+                cloudVertex(buf, r + 1, next);
+                cloudVertex(buf, r + 1, s);
             }
         }
         MeshData mesh = buf.build();
         if (mesh != null) BufferUploader.drawWithShader(mesh);
     }
 
-    /**
-     * A vertex of a slice: the point of the flat layer {@code gap} blocks above the player that lies in the direction of the ring and
-     * segment, drawn at {@link SkyLayout#CLOUD_SCALE} of its real size, with the picture's coordinate there.
-     */
-    private static void cloudVertex(BufferBuilder buf, int ring, int seg, int colorSeg, double gap, float u0, float v0, float weight) {
-        double reach = gap * CLOUD_COT[ring];
-        double dx = reach * CLOUD_COS[seg];
-        double dz = reach * CLOUD_SINA[seg];
-        float[] c = CLOUD_COL[ring][colorSeg];
-        buf.addVertex((float) (dx * SkyLayout.CLOUD_SCALE), (float) (gap * SkyLayout.CLOUD_SCALE), (float) (dz * SkyLayout.CLOUD_SCALE))
-            .setUv(u0 + (float) (dx / CloudField.TILE_BLOCKS), v0 + (float) (dz / CloudField.TILE_BLOCKS))
-            .setColor(c[0], c[1], c[2], CLOUD_FADE[ring] * weight);
-    }
-
-    /**
-     * The cloud pictures: made on a background thread (a fraction of a second of work), turned into game textures on the render thread,
-     * one slice per frame so the game does not stutter. The pictures for a sunny sky are made first; the heavier ones for rain only when
-     * it rains. When the cloud depth setting changes they are made again with the new number of slices.
-     */
-    private static final class CloudPictures {
-        private static final long SEED = 20261222L;
-
-        static volatile boolean failed;
-
-        private static volatile int generation;
-        private static int depth;
-        private static double[] heights = new double[0];
-        private static volatile float[] field;
-        private static final PictureSet CLEAR = new PictureSet("clouds_clear", CloudField.CLEAR_UMBRAL, false);
-        private static final PictureSet HEAVY = new PictureSet("clouds_rain", CloudField.RAIN_UMBRAL, true);
-
-        /** One set of slices (for sunny weather or for rain). */
-        private static final class PictureSet {
-            final String name;
-            final double umbral;
-            final boolean rainy;
-            /** Handed over by the worker (guarded by this); [slice][mip level]. */
-            NativeImage[][] images;
-            DynamicTexture[] textures = new DynamicTexture[0];
-            final ResourceLocation[] ids = new ResourceLocation[SkyLayout.MAX_SLICES];
-            int uploaded;
-            boolean started;
-            volatile boolean ready;
-
-            PictureSet(String name, double umbral, boolean rainy) {
-                this.name = name;
-                this.umbral = umbral;
-                this.rainy = rainy;
-            }
-
-            ResourceLocation id(int k) {
-                if (ids[k] == null) ids[k] = ResourceLocation.fromNamespaceAndPath("urinth_sunflare", name + "_" + k);
-                return ids[k];
-            }
-
-            /** Forgets everything, giving back the textures (render thread). */
-            void drop() {
-                NativeImage[][] pending;
-                synchronized (this) {
-                    pending = images;
-                    images = null;
-                }
-                close(pending);
-                for (int k = 0; k < textures.length; k++) {
-                    if (textures[k] != null) Minecraft.getInstance().getTextureManager().release(id(k));
-                }
-                textures = new DynamicTexture[0];
-                uploaded = 0;
-                started = false;
-                ready = false;
-            }
-        }
-
-        static boolean ready() {
-            return CLEAR.ready;
-        }
-
-        static boolean heavyReady() {
-            return HEAVY.ready;
-        }
-
-        static double[] heights() {
-            return heights;
-        }
-
-        static DynamicTexture[] clearTextures() {
-            return CLEAR.textures;
-        }
-
-        static DynamicTexture[] heavyTextures() {
-            return HEAVY.textures;
-        }
-
-        /** Every frame the clouds are drawn: starts the work, takes a finished slice, notices a changed depth. Render thread. */
-        static void service(boolean needHeavy, int wanted) {
-            if (failed) return;
-            if (wanted != depth) reset(wanted);
-            serve(CLEAR);
-            if (needHeavy && CLEAR.ready) serve(HEAVY);
-        }
-
-        /** The clouds are switched off: give the memory back (once). */
-        static void freeIfUnused() {
-            if (depth != 0) reset(0);
-        }
-
-        private static void reset(int wanted) {
-            generation++;
-            CLEAR.drop();
-            HEAVY.drop();
-            depth = wanted;
-            heights = wanted > 0 ? SkyLayout.sliceHeights(wanted) : new double[0];
-        }
-
-        private static void serve(PictureSet set) {
-            if (set.ready || depth == 0) return;
-            NativeImage[][] images;
-            synchronized (set) {
-                images = set.images;
-            }
-            if (images != null) {
-                int k = set.uploaded;
-                if (k < images.length && images[k] != null) {
-                    set.textures[k] = upload(images[k], set.id(k));
-                    images[k] = null;
-                    set.uploaded = k + 1;
-                }
-                if (set.uploaded >= images.length) {
-                    synchronized (set) {
-                        set.images = null;
-                    }
-                    set.ready = true;
-                }
-                return;
-            }
-            if (!set.started) {
-                set.started = true;
-                set.textures = new DynamicTexture[depth];
-                start(set, generation, depth, heights);
-            }
-        }
-
-        private static void start(PictureSet set, int gen, int slices, double[] sliceHeights) {
-            Thread worker = new Thread(() -> {
-                NativeImage[][] made = null;
-                try {
-                    float[] f = field;
-                    if (f == null) {
-                        synchronized (CloudPictures.class) {
-                            if (field == null) field = CloudField.field(CloudField.SIZE, SEED);
-                            f = field;
-                        }
-                    }
-                    byte[][] base = CloudField.slices(f, CloudField.SIZE, set.umbral, set.rainy, sliceHeights);
-                    made = new NativeImage[slices][];
-                    for (int k = 0; k < slices; k++) {
-                        made[k] = levels(base[k]);
-                        base[k] = null;
-                    }
-                    boolean current;
-                    synchronized (set) {
-                        current = gen == generation;
-                        if (current) set.images = made;
-                    }
-                    if (!current) close(made);
-                } catch (Throwable t) {
-                    failed = true;
-                    close(made);
-                    SunFlareMod.LOG.error("[SunFlare] the cloud pictures could not be made, the game's own clouds are used", t);
-                }
-            }, "urinth-clouds");
-            worker.setDaemon(true);
-            worker.setPriority(Thread.MIN_PRIORITY);
-            worker.start();
-        }
-
-        /** The picture and its smaller mip levels, as game images. */
-        private static NativeImage[] levels(byte[] base) {
-            NativeImage[] images = new NativeImage[CloudField.MIP_LEVELS + 1];
-            byte[] bytes = base;
-            int size = CloudField.SIZE;
-            for (int level = 0; level <= CloudField.MIP_LEVELS; level++) {
-                images[level] = image(bytes, size);
-                if (level < CloudField.MIP_LEVELS) {
-                    bytes = CloudField.halve(bytes, size);
-                    size /= 2;
-                }
-            }
-            return images;
-        }
-
-        private static void close(NativeImage[][] sets) {
-            if (sets == null) return;
-            for (NativeImage[] levels : sets) close(levels);
-        }
-
-        private static void close(NativeImage[] levels) {
-            if (levels == null) return;
-            for (NativeImage image : levels) {
-                if (image == null) continue;
-                try {
-                    image.close();
-                } catch (Throwable ignored) {
-                    // already closed or never allocated
-                }
-            }
-        }
-
-        /** Level 0 first, then the smaller levels; the texture repeats, so the picture tiles over the whole sky. */
-        private static DynamicTexture upload(NativeImage[] levels, ResourceLocation id) {
-            int n = CloudField.SIZE;
-            DynamicTexture texture = new DynamicTexture(levels[0]);
-            TextureUtil.prepareImage(texture.getId(), CloudField.MIP_LEVELS, n, n);
-            texture.upload();
-            for (int level = 1; level <= CloudField.MIP_LEVELS; level++) {
-                texture.bind();
-                levels[level].upload(level, 0, 0, true);
-                levels[level] = null;
-            }
-            levels[0] = null;
-            texture.setFilter(true, true);
-            Minecraft.getInstance().getTextureManager().register(id, texture);
-            return texture;
-        }
-
-        private static NativeImage image(byte[] rgba, int size) {
-            NativeImage image = new NativeImage(NativeImage.Format.RGBA, size, size, false);
-            for (int y = 0; y < size; y++) {
-                for (int x = 0; x < size; x++) {
-                    int o = (y * size + x) * 4;
-                    image.setPixel(x, y, ((rgba[o + 3] & 0xFF) << 24) | ((rgba[o] & 0xFF) << 16) | ((rgba[o + 1] & 0xFF) << 8) | (rgba[o + 2] & 0xFF));
-                }
-            }
-            return image;
-        }
+    private static void cloudVertex(BufferBuilder buf, int ring, int seg) {
+        double[] d = CLOUD_DIR[ring][seg];
+        buf.addVertex((float) (d[0] * SkyLayout.DOME_RADIUS), (float) (d[1] * SkyLayout.DOME_RADIUS), (float) (d[2] * SkyLayout.DOME_RADIUS))
+            .setUv(CLOUD_U[ring][seg], CLOUD_V[ring][seg])
+            .setColor(1.0f, 1.0f, 1.0f, 1.0f);
     }
 }

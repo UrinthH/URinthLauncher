@@ -323,28 +323,28 @@ public final class SunFlareMod implements ClientModInitializer {
                     return 1;
                 }));
             root.then(angleNode);
-            var depthNode = ClientCommandManager.literal("clouddepth").executes(ctx -> {
-                int[] depths = SkySettings.CLOUD_DEPTHS;
-                int next = depths[0];
-                for (int i = 0; i < depths.length; i++) {
-                    if (depths[i] == config.cloudDepth()) next = depths[(i + 1) % depths.length];
+            var qualityNode = ClientCommandManager.literal("cloudquality").executes(ctx -> {
+                int[] levels = SkySettings.CLOUD_QUALITIES;
+                int next = levels[0];
+                for (int i = 0; i < levels.length; i++) {
+                    if (levels[i] == config.cloudQuality()) next = levels[(i + 1) % levels.length];
                 }
-                config.setCloudDepth(next);
+                config.setCloudQuality(next);
                 skyChanged();
-                ctx.getSource().sendFeedback(skyStatus("clouddepth"));
+                ctx.getSource().sendFeedback(skyStatus("cloudquality"));
                 return 1;
             });
-            for (int i = 0; i < SkySettings.CLOUD_DEPTHS.length; i++) {
-                final int slices = SkySettings.CLOUD_DEPTHS[i];
-                String name = SkySettings.CLOUD_DEPTH_NAMES[i].toLowerCase(Locale.ROOT).replace(' ', '-');
-                depthNode.then(ClientCommandManager.literal(name).executes(ctx -> {
-                    config.setCloudDepth(slices);
+            for (int i = 0; i < SkySettings.CLOUD_QUALITIES.length; i++) {
+                final int level = SkySettings.CLOUD_QUALITIES[i];
+                String name = SkySettings.CLOUD_QUALITY_NAMES[i].toLowerCase(Locale.ROOT);
+                qualityNode.then(ClientCommandManager.literal(name).executes(ctx -> {
+                    config.setCloudQuality(level);
                     skyChanged();
-                    ctx.getSource().sendFeedback(skyStatus("clouddepth"));
+                    ctx.getSource().sendFeedback(skyStatus("cloudquality"));
                     return 1;
                 }));
             }
-            root.then(depthNode);
+            root.then(qualityNode);
             dispatcher.register(root);
         });
     }
@@ -412,7 +412,7 @@ public final class SunFlareMod implements ClientModInitializer {
             case "sky" -> PageChoices.SKY_NAME + ": " + (config.skyColors() ? "on" : "off");
             case "softfog" -> PageChoices.FOG_NAME + ": " + (config.softFog() ? "on" : "off");
             case "sunangle" -> PageChoices.SUN_ANGLE_NAME + ": " + SunPath.label(config.sunAngle());
-            case "clouddepth" -> PageChoices.CLOUD_DEPTH_NAME + ": " + SkySettings.depthName(config.cloudDepth());
+            case "cloudquality" -> PageChoices.CLOUD_QUALITY_NAME + ": " + SkySettings.qualityName(config.cloudQuality());
             default -> PageChoices.REAL_CLOUDS_NAME + ": " + (config.realClouds() ? "on (the Clouds video setting Off hides them)" : "off");
         });
     }
